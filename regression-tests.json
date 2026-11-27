@@ -1,0 +1,297 @@
+{
+  "tests": [
+    {
+      "name": "64-smallest",
+      "cwd": "/mnt/work/题型/栈/ret2syscall/64bit_verified",
+      "cmd": [
+        "python",
+        "smallest_local.py"
+      ],
+      "marker": "flag\\{LOCAL_ORW_TEST_2026\\}",
+      "timeout": 60
+    },
+    {
+      "name": "64-s3-223",
+      "cwd": "/mnt/work/题型/栈/ret2syscall/64bit_verified",
+      "cmd": [
+        "python",
+        "s3_local_223.py"
+      ],
+      "marker": "flag\\{LOCAL_ORW_TEST_2026\\}",
+      "timeout": 60
+    },
+    {
+      "name": "64-es7-223",
+      "cwd": "/mnt/work/题型/栈/ret2syscall/64bit_verified",
+      "cmd": [
+        "python",
+        "es7_local_223.py"
+      ],
+      "marker": "flag\\{LOCAL_ORW_TEST_2026\\}",
+      "timeout": 60
+    },
+    {
+      "name": "64-es7-srop",
+      "cwd": "/mnt/work/题型/栈/ret2syscall/64bit_verified",
+      "cmd": [
+        "python",
+        "es7_srop_223.py"
+      ],
+      "marker": "flag\\{LOCAL_ORW_TEST_2026\\}",
+      "timeout": 60
+    },
+    {
+      "name": "64-qwb-orw",
+      "cwd": "/mnt/work/题型/栈/ret2syscall/64bit_verified",
+      "cmd": [
+        "python",
+        "orw_local_223.py"
+      ],
+      "marker": "qwb_2021_orw_local_ORW_OK",
+      "timeout": 90
+    },
+    {
+      "name": "64-geek-bad",
+      "cwd": "/mnt/work/题型/栈/ret2syscall/64bit_verified",
+      "cmd": [
+        "python",
+        "bad_local.py"
+      ],
+      "marker": "qwq",
+      "timeout": 60
+    },
+    {
+      "name": "64-caged",
+      "cwd": "/mnt/work/题型/栈/ret2syscall/64bit_verified",
+      "cmd": [
+        "python",
+        "caged_signal/run_caged.py"
+      ],
+      "marker": "ctfshow\\{test_flag_Caged_Signal",
+      "timeout": 90
+    },
+    {
+      "name": "64-asm",
+      "cwd": "/mnt/work/题型/栈/ret2syscall/64bit_verified",
+      "cmd": [
+        "python",
+        "pwnable_asm/run_asm.py"
+      ],
+      "marker": "PASS_ASM",
+      "timeout": 60
+    },
+    {
+      "name": "64-final4",
+      "cwd": "/mnt/work/题型/栈/ret2syscall/64bit_verified/final4",
+      "cmd": [
+        "python",
+        "exp_local.py"
+      ],
+      "marker": "RESULT: PASS",
+      "timeout": 120
+    },
+    {
+      "name": "self-srop",
+      "cwd": "/mnt/work/题型/栈/agent_selftest/srop",
+      "cmd": [
+        "python",
+        "exp.py"
+      ],
+      "marker": "RESULT: PASS",
+      "timeout": 60
+    },
+    {
+      "name": "self-babypie",
+      "cwd": "/mnt/work/题型/栈/agent_selftest/babypie",
+      "cmd": [
+        "python",
+        "exp.py"
+      ],
+      "marker": "RESULT: PASS",
+      "timeout": 60
+    },
+    {
+      "name": "self-dlresolve32",
+      "cwd": "/mnt/work/题型/栈/agent_selftest/dlresolve",
+      "cmd": [
+        "python",
+        "exp.py"
+      ],
+      "marker": "RESULT: PASS",
+      "timeout": 60
+    },
+    {
+      "name": "dlresolve64-execve",
+      "cwd": "/mnt/work/题型/栈/agent_selftest/dlresolve64",
+      "cmd": [
+        "python",
+        "exp_execve.py"
+      ],
+      "marker": "RESULT: PASS",
+      "timeout": 60
+    },
+    {
+      "name": "canary-pwn118",
+      "cwd": "/mnt/work/题型/栈/CANARY/pwn118",
+      "cmd": [
+        "python",
+        "exploit_pwn118.py"
+      ],
+      "marker": "\\[OK\\] order=0",
+      "timeout": 60
+    },
+    {
+      "name": "canary-pwn119",
+      "cwd": "/mnt/work/题型/栈/CANARY/pwn119",
+      "cmd": [
+        "python",
+        "exploit_pwn119.py"
+      ],
+      "marker": "\\[OK\\] fork-canary",
+      "timeout": 90
+    },
+    {
+      "name": "canary-babypie",
+      "cwd": "/mnt/work/题型/栈/CANARY/babypie",
+      "cmd": [
+        "python",
+        "exploit_babypie.py"
+      ],
+      "marker": "\\[OK\\] target_byte=0x3f",
+      "timeout": 60
+    },
+    {
+      "name": "canary-linkctf",
+      "cwd": "/mnt/work/题型/栈/CANARY",
+      "cmd": [
+        "python",
+        "exploit_linkctf_babypie.py"
+      ],
+      "marker": "RESULT 3: PASS",
+      "timeout": 60
+    },
+    {
+      "name": "canary-babyrop2",
+      "cwd": "/mnt/work/题型/栈/CANARY",
+      "cmd": [
+        "python",
+        "exploit_babyrop2_canary.py"
+      ],
+      "env": {
+        "RUNS": "1"
+      },
+      "marker": "RESULT PASS",
+      "timeout": 120
+    },
+    {
+      "name": "ssp-read",
+      "cwd": "/mnt/work/题型/栈/CANARY/wdb2018_guess_artifacts",
+      "cmd": [
+        "python",
+        "exp_ssp_read.py"
+      ],
+      "marker": "FLAG_READ",
+      "timeout": 60
+    },
+    {
+      "name": "ssp-shell",
+      "cwd": "/mnt/work/题型/栈/CANARY/wdb2018_guess_artifacts",
+      "cmd": [
+        "python",
+        "exp_canary_shell.py"
+      ],
+      "marker": "RESULT: PASS",
+      "timeout": 60
+    },
+    {
+      "name": "ret2libc-level3",
+      "cwd": "/mnt/work/题型/栈/ret2libc/jarvisoj_level3",
+      "cmd": [
+        "python",
+        "level3.exp.py"
+      ],
+      "marker": "\\[OK\\] align=",
+      "timeout": 60
+    },
+    {
+      "name": "ret2libc-stack1",
+      "cwd": "/mnt/work/题型/栈/ret2libc/stack1",
+      "cmd": [
+        "python",
+        "stack1.exp.py"
+      ],
+      "marker": "\\[OK\\] align=",
+      "timeout": 60
+    },
+    {
+      "name": "ret2syscall-cmcc",
+      "cwd": "/mnt/work/题型/栈/ret2syscall",
+      "cmd": [
+        "python",
+        "exploit_cmcc_simplerop.py"
+      ],
+      "marker": "\\[OK\\]",
+      "timeout": 60
+    },
+    {
+      "name": "ret2syscall-start",
+      "cwd": "/mnt/work/题型/栈/ret2syscall",
+      "cmd": [
+        "python",
+        "exploit_pwnable_start.py"
+      ],
+      "marker": "\\[OK\\]",
+      "timeout": 60
+    },
+    {
+      "name": "ret2libc-ogeek",
+      "cwd": "/mnt/work/题型/栈/ret2libc",
+      "cmd": [
+        "python",
+        "exploit_OGeek2019_babyrop.py"
+      ],
+      "marker": "\\[OK\\]",
+      "timeout": 60
+    },
+    {
+      "name": "ret2libc-bjdctf",
+      "cwd": "/mnt/work/题型/栈/ret2libc",
+      "cmd": [
+        "python",
+        "exploit_bjdctf_2020_babyrop.py"
+      ],
+      "marker": "\\[OK\\] align",
+      "timeout": 90
+    },
+    {
+      "name": "ret2libc-pwn2",
+      "cwd": "/mnt/work/题型/栈/ret2libc",
+      "cmd": [
+        "python",
+        "exploit_pwn2_sctf_2016.py"
+      ],
+      "marker": "\\[OK\\]",
+      "timeout": 60
+    },
+    {
+      "name": "ret2libc-ciscn",
+      "cwd": "/mnt/work/题型/栈/ret2libc",
+      "cmd": [
+        "python",
+        "exploit_ciscn_2019_c_1.py"
+      ],
+      "marker": "\\[OK\\]",
+      "timeout": 60
+    },
+    {
+      "name": "ret2libc-level3x64",
+      "cwd": "/mnt/work/题型/栈/ret2libc",
+      "cmd": [
+        "python",
+        "exploit_jarvisoj_level3_x64.py"
+      ],
+      "marker": "\\[OK\\]",
+      "timeout": 60
+    }
+  ]
+}

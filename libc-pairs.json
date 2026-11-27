@@ -1,0 +1,375 @@
+{
+  "roots": [
+    "/mnt/work-host/\u9898\u578b/libc",
+    "/home/yzy/pwn/buuctf_pwn/wdb2018_guess",
+    "/home/yzy/pwn/buuctf_pwn/suctf_2019_playfmt",
+    "/tmp/agent64b/stack_research/tls",
+    "/usr/lib/x86_64-linux-gnu/libc.so.6",
+    "/usr/lib/i386-linux-gnu/libc.so.6",
+    "/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+    "/lib64/ld-linux-x86-64.so.2",
+    "/lib/i386-linux-gnu/ld-linux.so.2",
+    "/lib/ld-linux.so.2"
+  ],
+  "count": 13,
+  "entries": [
+    {
+      "path": "/home/yzy/pwn/buuctf_pwn/wdb2018_guess/libc-2.23.buu.so",
+      "arch": "amd64",
+      "bits": 64,
+      "buildid": "1ca54a6e0d76188105b12e49fe6b8019bf08803a",
+      "md5": "8c0d248ea33e6ef17b759fa5d81dda9e",
+      "version": "2.23",
+      "symbols": {
+        "puts": "0x6f690",
+        "system": "0x45390",
+        "read": "0xf7250",
+        "write": "0xf72b0",
+        "execve": "0xcc770",
+        "openat": "0xf70f0",
+        "__libc_start_main": "0x20740"
+      },
+      "expected_arch": null,
+      "ld": {
+        "path": "/home/yzy/pwn/buuctf_pwn/wdb2018_guess/ld-2.23.so",
+        "arch": "amd64",
+        "bits": 64,
+        "buildid": "edfa6d46e00ca97f349fdd3333d88493d442932c",
+        "md5": "0cb16b3feb180b19fa6ad58be5c5fab3"
+      },
+      "notes": [],
+      "pair_ok": true
+    },
+    {
+      "path": "/home/yzy/pwn/buuctf_pwn/wdb2018_guess/libc-2.23.so",
+      "arch": "amd64",
+      "bits": 64,
+      "buildid": "369de0e1d833caa693af17f17c83ba937f0a4dad",
+      "md5": "d443f227870b9c29182cc7a7a007d881",
+      "version": "2.23",
+      "symbols": {
+        "puts": "0x6f5d0",
+        "system": "0x45380",
+        "read": "0xf69a0",
+        "write": "0xf6a00",
+        "execve": "0xcbcf0",
+        "openat": "0xf6840",
+        "__libc_start_main": "0x20740"
+      },
+      "expected_arch": null,
+      "ld": {
+        "path": "/home/yzy/pwn/buuctf_pwn/wdb2018_guess/ld-2.23.so",
+        "arch": "amd64",
+        "bits": 64,
+        "buildid": "edfa6d46e00ca97f349fdd3333d88493d442932c",
+        "md5": "0cb16b3feb180b19fa6ad58be5c5fab3"
+      },
+      "notes": [],
+      "pair_ok": true
+    },
+    {
+      "path": "/mnt/work-host/\u9898\u578b/libc/2.23/amd64/libc.so.6",
+      "arch": "amd64",
+      "bits": 64,
+      "buildid": "b5381a457906d279073822a5ceb24c4bfef94ddb",
+      "md5": "5d8e5f37ada3fc853363a4f3f631a41a",
+      "version": "2.23",
+      "symbols": {
+        "puts": "0x6f690",
+        "system": "0x45390",
+        "read": "0xf7250",
+        "write": "0xf72b0",
+        "execve": "0xcc770",
+        "openat": "0xf70f0",
+        "__libc_start_main": "0x20740"
+      },
+      "expected_arch": "amd64",
+      "ld": {
+        "path": "/mnt/work-host/\u9898\u578b/libc/2.23/amd64/ld-linux-x86-64.so.2",
+        "arch": "amd64",
+        "bits": 64,
+        "buildid": "5d7b6259552275a3c17bd4c3fd05f5a6bf40caa5",
+        "md5": "f5ebf0bbc32238922f90e67cb60cdf7e"
+      },
+      "notes": [],
+      "pair_ok": true
+    },
+    {
+      "path": "/mnt/work-host/\u9898\u578b/libc/2.23/i386/libc.so.6",
+      "arch": "i386",
+      "bits": 32,
+      "buildid": "18f761287ed46e213bec29c2e440e73fd72373be",
+      "md5": "b7af18355edc112de9da335b4c854c15",
+      "version": "2.23",
+      "symbols": {
+        "puts": "0x5fcb0",
+        "system": "0x3adb0",
+        "read": "0xd5c20",
+        "write": "0xd5c90",
+        "execve": "0xb08c0",
+        "openat": "0xd59e0",
+        "__libc_start_main": "0x18550"
+      },
+      "expected_arch": "i386",
+      "ld": {
+        "path": "/mnt/work-host/\u9898\u578b/libc/2.23/i386/ld-2.23.so",
+        "arch": "i386",
+        "bits": 32,
+        "buildid": "2bea6d29e841fecacc546b9b5ab802bd061e8b29",
+        "md5": "6833088c5310c47974d008c5ce7ef63f"
+      },
+      "notes": [],
+      "pair_ok": true
+    },
+    {
+      "path": "/mnt/work-host/\u9898\u578b/libc/2.27/amd64/ciscn_2019_es_1/libc.so.6",
+      "arch": "amd64",
+      "bits": 64,
+      "buildid": "b417c0ba7cc5cf06d1d1bed6652cedb9253c60d0",
+      "md5": "7ef986f289a6ef950422bc3ca663eb5e",
+      "version": "2.27",
+      "symbols": {
+        "puts": "0x809c0",
+        "system": "0x4f440",
+        "read": "0x110070",
+        "write": "0x110140",
+        "execve": "0xe4e30",
+        "openat": "0x10fe70",
+        "__libc_start_main": "0x21ab0"
+      },
+      "expected_arch": "amd64",
+      "ld": {
+        "path": "/mnt/work-host/\u9898\u578b/libc/2.27/i386/ld-2.27.so",
+        "arch": "amd64",
+        "bits": 64,
+        "buildid": "c93445fe9506eee727e6f04f1ac8f460e49eb366",
+        "md5": "a2dcabec5c52c1d407cff542a4d4f8b9"
+      },
+      "notes": [
+        "ld_dir_arch_mismatch"
+      ],
+      "pair_ok": true
+    },
+    {
+      "path": "/mnt/work-host/\u9898\u578b/libc/2.27/amd64/libc.so.6",
+      "arch": "amd64",
+      "bits": 64,
+      "buildid": "b417c0ba7cc5cf06d1d1bed6652cedb9253c60d0",
+      "md5": "50390b2ae8aaa73c47745040f54e602f",
+      "version": "2.27",
+      "symbols": {
+        "puts": "0x809c0",
+        "system": "0x4f440",
+        "read": "0x110070",
+        "write": "0x110140",
+        "execve": "0xe4e30",
+        "openat": "0x10fe70",
+        "__libc_start_main": "0x21ab0"
+      },
+      "expected_arch": "amd64",
+      "ld": {
+        "path": "/mnt/work-host/\u9898\u578b/libc/2.27/i386/ld-2.27.so",
+        "arch": "amd64",
+        "bits": 64,
+        "buildid": "c93445fe9506eee727e6f04f1ac8f460e49eb366",
+        "md5": "a2dcabec5c52c1d407cff542a4d4f8b9"
+      },
+      "notes": [
+        "ld_dir_arch_mismatch"
+      ],
+      "pair_ok": true
+    },
+    {
+      "path": "/mnt/work-host/\u9898\u578b/libc/2.27/i386/libc.so.6",
+      "arch": "amd64",
+      "bits": 64,
+      "buildid": "d3cf764b2f97ac3efe366ddd07ad902fb6928fd7",
+      "md5": "2a326074cde452ae2f79a1608e4c9a91",
+      "version": "2.27",
+      "symbols": {
+        "puts": "0x80a30",
+        "system": "0x4f4e0",
+        "read": "0x110180",
+        "write": "0x110250",
+        "execve": "0xe4e90",
+        "openat": "0x10ff80",
+        "__libc_start_main": "0x21ab0"
+      },
+      "expected_arch": "i386",
+      "ld": {
+        "path": "/mnt/work-host/\u9898\u578b/libc/2.27/i386/ld-linux-x86-64.so.2",
+        "arch": "amd64",
+        "bits": 64,
+        "buildid": "64df1b961228382fe18684249ed800ab1dceaad4",
+        "md5": "ecedcc8d1cac4f344f2e2d0564ff67ab"
+      },
+      "notes": [
+        "dir_arch_mismatch",
+        "ld_dir_arch_mismatch"
+      ],
+      "pair_ok": false
+    },
+    {
+      "path": "/home/yzy/pwn/buuctf_pwn/suctf_2019_playfmt/libc-2.27.buu.so",
+      "arch": "i386",
+      "bits": 32,
+      "buildid": "63b3d43ad45e1b0f601848c65b067f9e9b40528b",
+      "md5": "df5a910e823c4cc6d8ece5125481b3cc",
+      "version": "2.27",
+      "symbols": {
+        "puts": "0x67360",
+        "system": "0x3cd10",
+        "read": "0xe5620",
+        "write": "0xe56f0",
+        "execve": "0xbe350",
+        "openat": "0xe5360",
+        "__libc_start_main": "0x18d90"
+      },
+      "expected_arch": null,
+      "ld": {
+        "path": "/home/yzy/pwn/buuctf_pwn/suctf_2019_playfmt/ld-2.27.so",
+        "arch": "i386",
+        "bits": 32,
+        "buildid": "5926464fcf829639c6790587fc732ca0fab132bb",
+        "md5": "247aeb542b4835af882047de09e9d792"
+      },
+      "notes": [],
+      "pair_ok": true
+    },
+    {
+      "path": "/home/yzy/pwn/buuctf_pwn/suctf_2019_playfmt/libc-2.27.so",
+      "arch": "i386",
+      "bits": 32,
+      "buildid": "cf1599aa8b3cb35f79dcaea7a8b48704ecf42a19",
+      "md5": "0f06f8890d108c2bfd185fbc1b1506d1",
+      "version": "2.27",
+      "symbols": {
+        "puts": "0x67c10",
+        "system": "0x3d250",
+        "read": "0xe6dd0",
+        "write": "0xe6ea0",
+        "execve": "0xbf660",
+        "openat": "0xe6b10",
+        "__libc_start_main": "0x18da0"
+      },
+      "expected_arch": null,
+      "ld": {
+        "path": "/home/yzy/pwn/buuctf_pwn/suctf_2019_playfmt/ld-2.27.so",
+        "arch": "i386",
+        "bits": 32,
+        "buildid": "5926464fcf829639c6790587fc732ca0fab132bb",
+        "md5": "247aeb542b4835af882047de09e9d792"
+      },
+      "notes": [],
+      "pair_ok": true
+    },
+    {
+      "path": "/mnt/work-host/\u9898\u578b/libc/2.31/amd64/libc.so.6",
+      "arch": "amd64",
+      "bits": 64,
+      "buildid": "0323ab4806bee6f846d9ad4bccfc29afdca49a58",
+      "md5": "570a4d2f670e339ca78a438141a2e2dd",
+      "version": "2.31",
+      "symbols": {
+        "puts": "0x84420",
+        "system": "0x52290",
+        "read": "0x10e1e0",
+        "write": "0x10e280",
+        "execve": "0xe3170",
+        "openat": "0x10e090",
+        "__libc_start_main": "0x23f90"
+      },
+      "expected_arch": "amd64",
+      "ld": {
+        "path": "/mnt/work-host/\u9898\u578b/libc/2.31/amd64/ld-linux-x86-64.so.2",
+        "arch": "amd64",
+        "bits": 64,
+        "buildid": "cb904567e1b2a460b6fc20817776ad590d265686",
+        "md5": "a57670307aa154c86079d15392bc656f"
+      },
+      "notes": [],
+      "pair_ok": true
+    },
+    {
+      "path": "/mnt/work-host/\u9898\u578b/libc/2.35/amd64/libc.so.6",
+      "arch": "amd64",
+      "bits": 64,
+      "buildid": "69389d485a9793dbe873f0ea2c93e02efaa9aa3d",
+      "md5": "6267a175027c5b55c46a84c00f16a40b",
+      "version": "2.35",
+      "symbols": {
+        "puts": "0x80ed0",
+        "system": "0x50d60",
+        "read": "0x114980",
+        "write": "0x114a20",
+        "execve": "0xeb0f0",
+        "openat": "0x114820",
+        "__libc_start_main": "0x29dc0"
+      },
+      "expected_arch": "amd64",
+      "ld": {
+        "path": "/mnt/work-host/\u9898\u578b/libc/2.35/amd64/ld-linux-x86-64.so.2",
+        "arch": "amd64",
+        "bits": 64,
+        "buildid": "61ef896a699bb1c2e4e231642b2e1688b2f1a61e",
+        "md5": "1489a4c7bedc2ff50ad13ad1bb43a225"
+      },
+      "notes": [],
+      "pair_ok": true
+    },
+    {
+      "path": "/usr/lib/x86_64-linux-gnu/libc.so.6",
+      "arch": "amd64",
+      "bits": 64,
+      "buildid": "095c7ba148aeca81668091f718047078d57efddb",
+      "md5": "da28dbab52c3bf778ba65fe790fefd55",
+      "version": "2.35",
+      "symbols": {
+        "puts": "0x80e50",
+        "system": "0x50d70",
+        "read": "0x114850",
+        "write": "0x1148f0",
+        "execve": "0xeb080",
+        "openat": "0x1146f0",
+        "__libc_start_main": "0x29dc0"
+      },
+      "expected_arch": null,
+      "ld": {
+        "path": "/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+        "arch": "amd64",
+        "bits": 64,
+        "buildid": "8cfa19934886748ff4603da8aa8fdb0c2402b8cf",
+        "md5": "64d660351318af4401f19e2fef7c74de"
+      },
+      "notes": [],
+      "pair_ok": true
+    },
+    {
+      "path": "/usr/lib/i386-linux-gnu/libc.so.6",
+      "arch": "i386",
+      "bits": 32,
+      "buildid": "b470f986d7e975f378d73b2f71afaf486f50b7ec",
+      "md5": "1b24aacbe73f40780b1ea41504638287",
+      "version": "2.35",
+      "symbols": {
+        "puts": "0x732a0",
+        "system": "0x48170",
+        "read": "0x10a1a0",
+        "write": "0x10a270",
+        "execve": "0xde860",
+        "openat": "0x109ed0",
+        "__libc_start_main": "0x21560"
+      },
+      "expected_arch": null,
+      "ld": {
+        "path": "/lib/i386-linux-gnu/ld-linux.so.2",
+        "arch": "i386",
+        "bits": 32,
+        "buildid": "06e9de6c53ac6929913084e42493ffda84b2f7be",
+        "md5": "92589c7bb68565144f4bb1fb9e61b55c"
+      },
+      "notes": [],
+      "pair_ok": true
+    }
+  ]
+}

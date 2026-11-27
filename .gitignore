@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.bak*
+libc-candidates/
+exploits/
+*.core
+.DS_Store
