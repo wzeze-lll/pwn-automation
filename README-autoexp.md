@@ -27,7 +27,7 @@
 | `ret2libc` | 无 win、有 `pop rdi; ret`、有匹配 libc | 泄漏 puts 后算基址；两阶段相位相反；`--return-sym` 可把回跳目标从 main 换成 repeater |
 | `ret2csu` | 非 PIE amd64、无 `pop rdi`、有 `__libc_csu_init` | 自动找 pop/call 段；csu 调 `read(0,bss,len)` 写 `/bin/sh`，再调 `system(bss)` |
 | `srop` | 有 `pop rax; syscall`、固定可写 DATA、能读第二阶段 | 两次 SROP + `leave; ret` 栈迁移；`--pop-rax/--syscall/--srop-data/--stage2-offset` |
-| `pie-partial` | PIE 无泄漏，溢出函数由 main 调用 | **必须 read 型输入**；gets 的 `\x00` 会破坏第 3 字节；需多次重试基址窗口 |
+| `pie-partial` | PIE 无泄漏，溢出函数由 main 调用 | **必须 read 型输入**；gets 的 `\x00` 会破坏第 3 字节；需多次重试基址窗口；无符号时可用 `--target-offset` 给目标函数静态偏移 |
 | `pie-leak-fmt` | PIE + `printf(buf)` 循环，无溢出也能打 | `%p` 扫栈 → 用 call 下一条地址反推 base → `fmtstr_payload` 改 GOT；需 Partial/No RELRO |
 | `fmt-leak-win` | printf 参数里直接带 win/guard，随后按长度读 payload | `--win-idx` 泄漏 win；`--guard-idx/--guard-offset` 保留 guard 槽；`--padding` 到 saved RIP |
 | `strlen-append` | 菜单两次 read，第二次从 `buf+strlen(buf)` 追加 | 第一次 `read` 长度、`--saved-rip-offset`、菜单数字与提示；自动试 `pad = saved_rip - strlen` |
@@ -276,3 +276,23 @@ autoexp stack1 --mode ret2libc --padding 13 --libc-ver 2.23-0ubuntu11.3_i386 \
 
 注意：`pwn2_sctf_2016` 需要先发 `-1` 绕过长度检查、`[OGeek]babyrop` 需要 `\x00` 校验绕过，
 这两个前置交互仍不在通用模板里。
+
+## 2026-11-22 新增参数与修复
+
+- `--pre-wait` / `--pre-send`（ret2libc）：发 payload 前的预交互，可重复、成对使用。生成的脚本先按顺序 `recvuntil(--pre-wait)` 再 `send(--pre-send)`，适合发 payload 前要先过菜单/提示的题（示例，按题目提示改）：
+
+  ```bash
+  autoexp ./pwn --mode ret2libc --auto-pad --libc ./libc.so.6 \
+    --pre-wait "menu> " --pre-send "1\n" --run
+  ```
+
+- `--target-offset`：pie-partial 没有 `--symbol` 时，用目标函数的静态偏移代替符号；strlen-append 里配合 `--symbol` 使用，目标 = 符号 + 偏移。pie-partial 两者都不给会直接退出（示例里的偏移是占位写法，实测填目标函数在二进制里的静态偏移）：
+
+  ```bash
+  autoexp ./pwn --mode pie-partial --auto-pad --target-offset 0x1234 --run
+  ```
+
+- ret2libc 找不到 `pop rdi; ret` 时直接报错退出，提示改 `--mode ret2csu/srop` 或手工，不再抛 TypeError。
+- `seccomp_check` 的 execve 判定只看 `seccomp-tools dump` 的文本（ALLOW + execve/0x3b），不看进程退出码，退出码 255 不再误判为 allowed。
+
+以上四项只核对过代码，未在 VM 里重跑验证。
