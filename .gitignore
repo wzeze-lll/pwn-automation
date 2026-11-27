@@ -1,7 +1,12 @@
 __pycache__/
 *.pyc
 *.bak*
+.venv/
+venv/
 libc-candidates/
 exploits/
+exploit_*.py
+pwnflow_*.md
+pwnflow_*.intelpwn.txt
 *.core
 .DS_Store

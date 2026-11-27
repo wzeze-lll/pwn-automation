@@ -15,7 +15,7 @@ CTF Pwn 自动化工具链：**侦察 → 偏移 → 地址 → 原语 → 目�
 | `remote_libc.py` | 同一连接 dump 多个 GOT，用符号差值 + 低 12 位匹配远程 libc，输出 `system` / `binsh` / `D` |
 | `libc_ver.py` | libc 版本偏移速查、泄漏低 12 位反查构建、本地 libc/ld 配对查询 |
 | `libc-offsets.json` / `libc-pairs.json` | 20 条构建的 `puts/system/binsh/read` 偏移 + 本地配对库 |
-| `regress.py` / `regression-tests.json` | 回归 runner：改完工具后快速确认已验证题目没退化 |
+| `regress.py` / `regression-tests.json` | 回归 runner：改完工具后快速确认已验证题目没退化（清单指向私有题库，克隆后测试会标 SKIP） |
 | `tests/binaries/` | 自编靶子（`libc_test`、`fmt_test`、`pie_read`、`orw_test` 等），用于复现部分已验证样例 |
 
 ## 环境要求
@@ -33,7 +33,7 @@ CTF Pwn 自动化工具链：**侦察 → 偏移 → 地址 → 原语 → 目�
 ```bash
 python3 -m venv ~/.venv-pwn
 . ~/.venv-pwn/bin/activate
-pip install pwntools
+pip install -r requirements.txt
 ```
 
 ## 快速开始
@@ -110,12 +110,18 @@ Canary：`canary-fmt`、`canary-s-pie`、`canary-got`、`fork-canary`、`canary-
 ├── libc-offsets.json
 ├── libc-pairs.json
 ├── regress.py                 # 回归 runner
-├── regression-tests.json      # 30 项回归清单
+├── regression-tests.json      # 29 项回归清单
+├── requirements.txt
 ├── README-autoexp.md          # 全参数说明 + 模式表 + 踩坑
 ├── README-remote-libc.md
 ├── README-regression.md
+├── LICENSE                    # MIT
 └── tests/binaries/            # 自编靶子
 ```
+
+## 许可证
+
+[MIT](LICENSE)
 
 ## 参考
 

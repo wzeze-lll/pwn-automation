@@ -27,6 +27,8 @@ def load(path):
 def run_one(t, python):
     name = t["name"]
     cwd = t["cwd"]
+    if not os.path.isdir(cwd):
+        return False, 0.0, "SKIP", f"cwd 不存在：{cwd}（清单里的题库不在本仓库，需改成本地路径）"
     cmd = [python if c == "python" else c for c in t["cmd"]]
     env = os.environ.copy()
     env.setdefault("TERM", "xterm-256color")
@@ -43,6 +45,8 @@ def run_one(t, python):
         if isinstance(e.stdout, bytes):
             out = e.stdout.decode(errors="replace") + (e.stderr or b"").decode(errors="replace")
         code = "TIMEOUT"
+    except FileNotFoundError as e:
+        return False, 0.0, "SKIP", f"命令或目录不存在：{e.filename}"
     elapsed = time.time() - start
     marker = t.get("marker", "")
     ok = code == 0 and re.search(marker, out) is not None if marker else code == 0
@@ -76,6 +80,9 @@ def main():
         ok, elapsed, code, out = run_one(t, python)
         results.append({"name": t["name"], "ok": ok, "elapsed": round(elapsed, 1),
                         "code": code})
+        if code == "SKIP":
+            print(f"    SKIP  ({out})", flush=True)
+            continue
         print(f"    {'PASS' if ok else 'FAIL'}  ({elapsed:.1f}s, code={code})", flush=True)
         if not ok and a.tail:
             lines = out.strip().splitlines()[-a.tail:]
@@ -83,10 +90,13 @@ def main():
                 print("      | " + line[:200])
 
     passed = sum(1 for r in results if r["ok"])
-    print(f"\n== {passed}/{len(results)} PASS ==")
+    skipped = sum(1 for r in results if r["code"] == "SKIP")
+    tail = f"，{skipped} SKIP" if skipped else ""
+    print(f"\n== {passed}/{len(results)} PASS{tail} ==")
     if a.json:
         print(json.dumps(results, ensure_ascii=False, indent=2))
-    return 0 if passed == len(results) else 1
+    ran = len(results) - skipped
+    return 0 if ran > 0 and passed == ran else 1
 
 
 if __name__ == "__main__":

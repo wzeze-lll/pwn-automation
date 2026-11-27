@@ -2,6 +2,8 @@
 
 目的：改 autoexp/脚本后，快速确认已验证题目没退化。只认脚本真实输出里的 marker，不看退出码以外的东西。
 
+> **克隆说明**：`regression-tests.json` 是开发机上的快照，29 条测试的 `cwd` 全部指向私有题库（`/mnt/work/题型/...`），题目二进制和脚本不在本仓库内。直接克隆后跑 `regress.py` 会把这些测试标为 `SKIP`（不会崩），要真正复跑需在本地题库把 `cwd` 改过去。`tests/binaries/` 是另外收录的自编靶子，不参与这份清单。
+
 ## 文件
 
 - `regress.py`：runner（标准库，无第三方依赖）
@@ -20,7 +22,7 @@ regress --json                 # 输出 JSON 结果
 
 Runner 用 `$PYTHON`（默认当前解释器）执行 `cmd` 里的 `python` 占位；每个测试可带 `cwd`、`env`、`timeout`、`marker`（正则）。
 
-## 当前覆盖（30 项）
+## 当前覆盖（29 项）
 
 | 组 | 内容 |
 |---|---|

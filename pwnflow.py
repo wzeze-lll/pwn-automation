@@ -16,8 +16,13 @@ try:
 except Exception:
     pass
 
-AUTOEXP = os.path.expanduser("~/tools/autoexp.py")
-INTELPWN = os.path.expanduser("~/tools/intelpwn/intelpwn.py")
+HERE = os.path.dirname(os.path.abspath(__file__))
+# 优先用仓库/安装目录旁边的 autoexp.py，其次是旧布局 ~/tools；可用 AUTOEXP 覆盖
+AUTOEXP = os.environ.get("AUTOEXP") or next(
+    (p for p in (os.path.join(HERE, "autoexp.py"),
+                 os.path.expanduser("~/tools/autoexp.py")) if os.path.exists(p)),
+    os.path.join(HERE, "autoexp.py"))
+INTELPWN = os.environ.get("INTELPWN", os.path.expanduser("~/tools/intelpwn/intelpwn.py"))
 PY = sys.executable
 WIN_KEYS = ("win", "fun", "backdoor", "getshell", "callsystem", "shell", "flag")
 
@@ -171,6 +176,8 @@ def candidates(elf, libc, args, sc_blocked=False):
     return out
 
 def run_autoexp(binary, mode, extra, libc, padding, out, loader="", libdir="", libc_ver=""):
+    if not os.path.exists(AUTOEXP):
+        return False, f"[缺少工具] 没找到 autoexp.py（{AUTOEXP}）；用 AUTOEXP=/path/to/autoexp.py 指定", None
     cmd = [PY, AUTOEXP, binary, "--mode", mode, "--out", out, "--run"] + extra
     if libc:
         cmd += ["--libc", libc]
@@ -193,6 +200,8 @@ def run_autoexp(binary, mode, extra, libc, padding, out, loader="", libdir="", l
 
 def run_intelpwn(binary, libc):
     """可选：IntelPwn 侦察报告，不采用它生成的脚本。"""
+    if not os.path.exists(INTELPWN):
+        return f"[未安装] 没找到 IntelPwn（{INTELPWN}），跳过侦察；它不在本仓库内，可加 --no-intelpwn 关闭"
     cmd = [PY, INTELPWN, "analyze", binary, "--no-exploit"]
     if libc:
         cmd += ["--libc", libc]
@@ -274,7 +283,9 @@ def main():
     report = f"pwnflow_{name}.md"
 
     intel = ""
-    if not args.no_intelpwn:
+    if not args.no_intelpwn and not os.path.exists(INTELPWN):
+        print(f"[1/3] 未安装 IntelPwn（{INTELPWN}），跳过侦察；需要时用 --no-intelpwn 显式关闭")
+    elif not args.no_intelpwn:
         print("[1/3] IntelPwn 侦察中 ...")
         intel = run_intelpwn(args.binary, args.libc)
         with open(f"pwnflow_{name}.intelpwn.txt", "w") as f:

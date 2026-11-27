@@ -17,7 +17,8 @@ import json
 import os
 import sys
 
-DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "libc-offsets.json")
+HERE = os.path.dirname(os.path.abspath(__file__))
+DB = os.path.join(HERE, "libc-offsets.json")
 KEYS = ("puts", "system", "binsh", "read")
 
 
@@ -35,11 +36,11 @@ def fmt(entry, keys=("puts", "system", "binsh", "read")):
     return f"{entry['id']:44s} arch={entry.get('arch','?'):5s} " + " ".join(parts)
 
 
-PAIRDB_DEFAULT = os.environ.get(
-    "LIBC_PAIRDB",
-    next((p for p in (os.path.expanduser("~/tools/libc-pairs.json"),
-                      "/tmp/agent64b/libc-db/paired.json") if os.path.exists(p)),
-         os.path.expanduser("~/tools/libc-pairs.json")))
+PAIRDB_DEFAULT = os.environ.get("LIBC_PAIRDB") or next(
+    (p for p in (os.path.join(HERE, "libc-pairs.json"),
+                 os.path.expanduser("~/tools/libc-pairs.json"),
+                 "/tmp/agent64b/libc-db/paired.json") if os.path.exists(p)),
+    os.path.join(HERE, "libc-pairs.json"))
 
 
 def cmd_pair(args):
