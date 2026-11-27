@@ -12,22 +12,24 @@
 
 ## 用法
 
+> 说明：`fingerprint` 是开发机上 `~/tools/bin/` 的包装器，未包含在本仓库；仓库里直接用 `python3 remote_libc.py`，参数相同。
+
 ```bash
 # 在线
-fingerprint ./pwn --host H --port 9999 --ssl --sni H \
+python3 remote_libc.py ./pwn --host H --port 9999 --ssl --sni H \
   --symbols printf,read,puts,alarm,__libc_start_main,sprintf
 
 # 包装题：实测地址偏移和参数下标
-fingerprint ./pwn --host H --port 9999 --ssl --sni H \
+python3 remote_libc.py ./pwn --host H --port 9999 --ssl --sni H \
   --pad 5 --idx 9
 
 # 离线复算（拿到泄漏值后，不再连远程）
-fingerprint ./pwn --host x --port 1 --no-rip \
+python3 remote_libc.py ./pwn --host x --port 1 --no-rip \
   --values "printf=0xf7d85020,read=0xf7e10350,puts=0xf7d9b140,\
 alarm=0xf7deb020,__libc_start_main=0xf7d54540,sprintf=0xf7d85080"
 
 # 候选项不够时，按 D 搜索（32 位，慎用）
-fingerprint ./pwn --host H --port 9999 --ssl --sni H \
+python3 remote_libc.py ./pwn --host H --port 9999 --ssl --sni H \
   --brute-d -0xf000:-0xd000:0x10
 ```
 
@@ -53,6 +55,8 @@ fingerprint ./pwn --host H --port 9999 --ssl --sni H \
 
 当前包含 Ubuntu 16.04 amd64 的 `libc6-i386 2.23-0ubuntu11.3` 的 `/lib32/libc.so.6`。
 
+克隆后 `~/tools/libc-candidates/` 不存在（私有目录，不在仓库内）；工具会跳过它，只扫系统 libc，需要本地候选就用 `--libc-dir <目录>` 指定，可重复。
+
 新增候选：
 
 ```bash
@@ -64,7 +68,7 @@ cp /tmp/x/lib32/libc.so.6 ~/tools/libc-candidates/libc6-i386-2.23-0ubuntu11.3.so
 也可以临时指定题库目录：
 
 ```bash
-fingerprint ./pwn ... --libc-dir /mnt/work-host/题型/libc
+python3 remote_libc.py ./pwn ... --libc-dir /mnt/work-host/题型/libc
 ```
 
 ## 重要限制
