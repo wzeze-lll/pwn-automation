@@ -36,10 +36,10 @@ def fmt(entry, keys=("puts", "system", "binsh", "read")):
     return f"{entry['id']:44s} arch={entry.get('arch','?'):5s} " + " ".join(parts)
 
 
+# 查找顺序：LIBC_PAIRDB 环境变量 → ~/tools 配对库 → 仓库自带
 PAIRDB_DEFAULT = os.environ.get("LIBC_PAIRDB") or next(
-    (p for p in (os.path.join(HERE, "libc-pairs.json"),
-                 os.path.expanduser("~/tools/libc-pairs.json"),
-                 "/tmp/agent64b/libc-db/paired.json") if os.path.exists(p)),
+    (p for p in (os.path.expanduser("~/tools/libc-pairs.json"),
+                 os.path.join(HERE, "libc-pairs.json")) if os.path.exists(p)),
     os.path.join(HERE, "libc-pairs.json"))
 
 
@@ -153,8 +153,9 @@ def main():
 
     p = sub.add_parser("pair")
     p.add_argument("--symbol", default="puts")
-    p.add_argument("--low")
-    p.add_argument("--leak")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--low", help="符号低 12 位，如 0x850")
+    g.add_argument("--leak", help="泄漏地址，如 0x7b553c314850")
     p.add_argument("--db")
     p.set_defaults(func=cmd_pair)
 

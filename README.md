@@ -16,7 +16,7 @@ CTF Pwn 自动化工具链：**侦察 → 偏移 → 地址 → 原语 → 目�
 | `libc_ver.py` | libc 版本偏移速查、泄漏低 12 位反查构建、本地 libc/ld 配对查询 |
 | `libc-offsets.json` / `libc-pairs.json` | 20 条构建的 `puts/system/binsh/read` 偏移 + 本地配对库 |
 | `regress.py` / `regression-tests.json` | 回归 runner：改完工具后快速确认已验证题目没退化（清单指向私有题库，克隆后测试会标 SKIP） |
-| `tests/binaries/` | 自编靶子（`libc_test`、`fmt_test`、`pie_read`、`orw_test` 等），用于复现部分已验证样例 |
+| `tests/binaries/` | 自编靶子（`libc_test`、`fmt_test`、`pie_read`、`orw_test` 等），用于复现部分已验证样例（清单见 [`tests/binaries/README.md`](tests/binaries/README.md)） |
 
 ## 环境要求
 

@@ -37,18 +37,36 @@ def find_win(elf):
     return None
 
 def seccomp_blocked(binary):
+    """返回 True=execve 被禁，False=放行，None=未知（工具缺失/输出无法解析）。
+
+    逐行解析 seccomp-tools dump：只有同一行出现 ALLOW 且含 execve/0x3b
+    才算放行（同 autoexp.py 的 seccomp_check）。
+    """
     try:
         r = subprocess.run(["seccomp-tools", "dump", binary],
                            capture_output=True, text=True, timeout=15)
     except Exception:
-        return False
+        return None
     text = r.stdout + r.stderr
-    return "execve" in text and ("KILL" in text or "ERRNO" in text)
+    if "sys_number" not in text and "seccomp" not in text.lower():
+        return None
+    allow_execve = False
+    last_return = ""
+    for line in text.splitlines():
+        if "return" in line:
+            last_return = line
+        if "ALLOW" in line and ("execve" in line or "0x0000003b" in line):
+            allow_execve = True
+    default_allow = "ALLOW" in last_return
+    return (not allow_execve) and (not default_allow)
 
-def recon(elf, binary):
+def recon(elf, binary, sc_blocked=None):
     funcs = list(elf.plt) if elf.plt else []
-    if seccomp_blocked(binary):
+    if sc_blocked is True:
         print("[RECON] seccomp: execve blocked -> 需要 ORW（seccomp-orw）")
+    elif sc_blocked is None:
+        print("[RECON] seccomp: 未确认（seccomp-tools 不可用或输出无法解析），"
+              "seccomp-orw 候选未加入")
     print(f"[RECON] {elf.arch}/{elf.bits}bit PIE={elf.pie} Canary={elf.canary} "
           f"NX={elf.nx} RELRO={elf.relro}")
     print(f"[RECON] PLT: {funcs}")
@@ -94,6 +112,8 @@ def candidates(elf, libc, args, sc_blocked=False):
             "--success", args.success,
         ]))
     # Canary 题：需要人工给 padding（自动探测会被 canary 干扰）
+    if elf.canary and not args.padding:
+        print("[*] canary 模式需人工给 --padding，已跳过 canary 候选")
     if elf.canary and args.padding:
         if "fork" in (elf.plt or {}) and "read" in (elf.plt or {}) and win:
             out.append(("fork-canary", [
@@ -142,6 +162,9 @@ def candidates(elf, libc, args, sc_blocked=False):
             pass
         if "read" in (elf.got or {}) and "system" in (elf.got or {}):
             out.append(("ret2csu", []))
+            # srop 与 ret2csu 同条件：autoexp 会自动找 pop rax; syscall，
+            # 找不到时干净退出，不用提前传 --pop-rax/--syscall
+            out.append(("srop", []))
     if elf.pie and "read" in (elf.plt or {}) and win:
         out.append(("pie-partial", ["--symbol", win]))
     if (elf.pie and "printf" in (elf.got or {})
@@ -177,7 +200,7 @@ def candidates(elf, libc, args, sc_blocked=False):
 
 def run_autoexp(binary, mode, extra, libc, padding, out, loader="", libdir="", libc_ver=""):
     if not os.path.exists(AUTOEXP):
-        return False, f"[缺少工具] 没找到 autoexp.py（{AUTOEXP}）；用 AUTOEXP=/path/to/autoexp.py 指定", None
+        return False, f"[DIAG] 缺少工具：没找到 autoexp.py（{AUTOEXP}）；用 AUTOEXP=/path/to/autoexp.py 指定", None
     cmd = [PY, AUTOEXP, binary, "--mode", mode, "--out", out, "--run"] + extra
     if libc:
         cmd += ["--libc", libc]
@@ -192,7 +215,7 @@ def run_autoexp(binary, mode, extra, libc, padding, out, loader="", libdir="", l
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
     except subprocess.TimeoutExpired:
-        return False, "[超时] autoexp 600s 未结束", None
+        return False, "[DIAG] 超时：autoexp 600s 未结束", None
     text = r.stdout + r.stderr
     ok = "本地 PASS" in text
     m = re.search(r"\[OK\] (?:align|delta|fmt offset)=(\d+)", text)
@@ -274,31 +297,42 @@ def main():
     ap.add_argument("--cmd", default="id; echo __PWNED__",
                     help="strlen-append: 起 shell 后执行的命令")
     args = ap.parse_args()
+    if args.remote:
+        parts = args.remote.split(":")
+        if len(parts) != 2 or not parts[0] or not parts[1].isdigit():
+            ap.error("--remote 必须是 host:port（如 node4.buuoj.cn:12345），port 为数字")
 
     elf = ELF(args.binary, checksec=False)
     sc_blocked = seccomp_blocked(args.binary)
-    recon(elf, args.binary)
+    recon(elf, args.binary, sc_blocked)
     name = os.path.basename(args.binary)
     out = f"exploit_{name}.py"
     report = f"pwnflow_{name}.md"
 
     intel = ""
+    intel_report = None
     if not args.no_intelpwn and not os.path.exists(INTELPWN):
         print(f"[1/3] 未安装 IntelPwn（{INTELPWN}），跳过侦察；需要时用 --no-intelpwn 显式关闭")
     elif not args.no_intelpwn:
         print("[1/3] IntelPwn 侦察中 ...")
         intel = run_intelpwn(args.binary, args.libc)
-        with open(f"pwnflow_{name}.intelpwn.txt", "w") as f:
+        intel_report = f"pwnflow_{name}.intelpwn.txt"
+        with open(intel_report, "w") as f:
             f.write(intel)
         for line in intel.splitlines():
             if "EXPLOITABLE" in line or "padding" in line.lower():
                 print("  " + line.strip()[:120])
 
-    cands = candidates(elf, args.libc, args, sc_blocked)
+    cands = candidates(elf, args.libc, args, sc_blocked is True)
     print(f"[2/3] 候选路线: {[c[0] for c in cands] or '无'}")
     results, used, align = [], None, None
+    removed_stale = False
     for mode, extra in cands:
         print(f"[3/3] 尝试 {mode} ...")
+        # 各候选共用同一个 --out：记下尝试前的文件状态，失败后删掉本次
+        # 生成的残留脚本，避免被误当成可用 exploit（之前成功跑出的
+        # 脚本若本次没被重写，不动它）
+        before = os.path.getmtime(out) if os.path.exists(out) else None
         ok, text, a = run_autoexp(args.binary, mode, extra, args.libc, args.padding, out,
                                   loader=args.loader, libdir=args.libdir,
                                   libc_ver=args.libc_ver)
@@ -308,8 +342,21 @@ def main():
             print(f"  -> {mode} PASS (align/delta={a})")
             break
         print(f"  -> {mode} 未通过")
+        if os.path.exists(out) and (before is None
+                                    or os.path.getmtime(out) != before):
+            try:
+                os.remove(out)
+                removed_stale = True
+            except OSError:
+                pass
+        shown = False
         for line in text.splitlines():
             if line.startswith("[DIAG]") or line.startswith("[HINT]"):
+                print("    " + line.strip())
+                shown = True
+        if not shown and text.strip() and len(text.strip().splitlines()) <= 3:
+            # 短失败消息（如工具缺失/超时）没有 DIAG/HINT 前缀时也原样打印
+            for line in text.strip().splitlines():
                 print("    " + line.strip())
 
     with open(report, "w") as f:
@@ -331,7 +378,12 @@ def main():
                 f.write(f"python3 {out} {args.binary}\n")
             f.write("```\n")
         else:
-            f.write("结论：当前模式都未通过，看 `.intelpwn.txt` 和 DIAG 输出。\n")
+            if intel_report:
+                f.write(f"结论：当前模式都未通过，看 `{intel_report}` 和 DIAG 输出。\n")
+            else:
+                f.write("结论：当前模式都未通过，看 DIAG 输出。\n")
+            if removed_stale:
+                f.write(f"注意：失败候选生成的 `{out}` 已删除，避免误用。\n")
 
     print(f"[+] 报告: {report}")
     sys.exit(0 if used else 1)

@@ -20,8 +20,12 @@ DEFAULT_MANIFEST = os.path.join(HERE, "regression-tests.json")
 
 
 def load(path):
-    with open(path, encoding="utf-8") as f:
-        return json.load(f)["tests"]
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)["tests"]
+    except FileNotFoundError:
+        print(f"清单文件不存在：{path}", file=sys.stderr)
+        sys.exit(2)
 
 
 def run_one(t, python):
@@ -30,6 +34,13 @@ def run_one(t, python):
     if not os.path.isdir(cwd):
         return False, 0.0, "SKIP", f"cwd 不存在：{cwd}（清单里的题库不在本仓库，需改成本地路径）"
     cmd = [python if c == "python" else c for c in t["cmd"]]
+    # 清单脚本文件缺失是测试本身坏了，判 FAIL；只有解释器/可执行文件
+    # 本身缺失（subprocess 抛 FileNotFoundError）才判 SKIP
+    for c in cmd:
+        if c.endswith(".py"):
+            script = c if os.path.isabs(c) else os.path.join(cwd, c)
+            if not os.path.isfile(script):
+                return False, 0.0, "MISSING", f"清单脚本不存在：{script}"
     env = os.environ.copy()
     env.setdefault("TERM", "xterm-256color")
     env.update({k: str(v) for k, v in t.get("env", {}).items()})
@@ -65,36 +76,45 @@ def main():
     tests = load(a.manifest)
     if a.only:
         tests = [t for t in tests if any(s in t["name"] for s in a.only)]
-    if a.list:
-        for t in tests:
-            print(f"{t['name']:28s} cwd={t['cwd']}  timeout={t.get('timeout',60)}")
-        return 0
     if not tests:
         print("没有匹配的测试", file=sys.stderr)
         return 1
+    if a.list:
+        if a.json:
+            print(json.dumps([{"name": t["name"], "cwd": t["cwd"],
+                               "timeout": t.get("timeout", 60)} for t in tests],
+                             ensure_ascii=False, indent=2))
+        else:
+            for t in tests:
+                print(f"{t['name']:28s} cwd={t['cwd']}  timeout={t.get('timeout',60)}")
+        return 0
 
     python = os.environ.get("PYTHON", sys.executable)
     results = []
     for i, t in enumerate(tests, 1):
-        print(f"[{i}/{len(tests)}] {t['name']} ...", flush=True)
+        if not a.json:
+            print(f"[{i}/{len(tests)}] {t['name']} ...", flush=True)
         ok, elapsed, code, out = run_one(t, python)
         results.append({"name": t["name"], "ok": ok, "elapsed": round(elapsed, 1),
                         "code": code})
         if code == "SKIP":
-            print(f"    SKIP  ({out})", flush=True)
+            if not a.json:
+                print(f"    SKIP  ({out})", flush=True)
             continue
-        print(f"    {'PASS' if ok else 'FAIL'}  ({elapsed:.1f}s, code={code})", flush=True)
-        if not ok and a.tail:
-            lines = out.strip().splitlines()[-a.tail:]
-            for line in lines:
-                print("      | " + line[:200])
+        if not a.json:
+            print(f"    {'PASS' if ok else 'FAIL'}  ({elapsed:.1f}s, code={code})", flush=True)
+            if not ok and a.tail:
+                lines = out.strip().splitlines()[-a.tail:]
+                for line in lines:
+                    print("      | " + line[:200])
 
     passed = sum(1 for r in results if r["ok"])
     skipped = sum(1 for r in results if r["code"] == "SKIP")
     tail = f"，{skipped} SKIP" if skipped else ""
-    print(f"\n== {passed}/{len(results)} PASS{tail} ==")
     if a.json:
         print(json.dumps(results, ensure_ascii=False, indent=2))
+    else:
+        print(f"\n== {passed}/{len(results)} PASS{tail} ==")
     ran = len(results) - skipped
     return 0 if ran > 0 and passed == ran else 1
 

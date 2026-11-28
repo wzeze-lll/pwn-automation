@@ -1,6 +1,6 @@
 # 回归集（2026-11-18）
 
-目的：改 autoexp/脚本后，快速确认已验证题目没退化。只认脚本真实输出里的 marker，不看退出码以外的东西。
+目的：改 autoexp/脚本后，快速确认已验证题目没退化。要求退出码 0 且输出命中 marker。
 
 > **克隆说明**：`regression-tests.json` 是开发机上的快照，29 条测试的 `cwd` 全部指向私有题库（`/mnt/work/题型/...`），题目二进制和脚本不在本仓库内。直接克隆后跑 `regress.py` 会把这些测试标为 `SKIP`（不会崩），要真正复跑需在本地题库把 `cwd` 改过去。`tests/binaries/` 是另外收录的自编靶子，不参与这份清单。
 
@@ -13,11 +13,11 @@
 ## 用法
 
 ```bash
-regress --list                 # 看所有测试
-regress                        # 全跑
-regress --only canary-         # 只跑名字含子串的
-regress --only 64- --only ssp- # 多个条件
-regress --json                 # 输出 JSON 结果
+python3 regress.py --list                 # 看所有测试
+python3 regress.py                        # 全跑
+python3 regress.py --only canary-         # 只跑名字含子串的
+python3 regress.py --only 64- --only ssp- # 多个条件
+python3 regress.py --json                 # 输出 JSON 结果
 ```
 
 Runner 用 `$PYTHON`（默认当前解释器）执行 `cmd` 里的 `python` 占位；每个测试可带 `cwd`、`env`、`timeout`、`marker`（正则）。

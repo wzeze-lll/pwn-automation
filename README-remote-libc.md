@@ -65,10 +65,10 @@ dpkg-deb -x libc6-i386_2.23-0ubuntu11.3_amd64.deb /tmp/x
 cp /tmp/x/lib32/libc.so.6 ~/tools/libc-candidates/libc6-i386-2.23-0ubuntu11.3.so
 ```
 
-也可以临时指定题库目录：
+也可以临时指定本地 libc 目录（下例是开发机私有题库路径，克隆者换成自己的目录）：
 
 ```bash
-python3 remote_libc.py ./pwn ... --libc-dir /mnt/work-host/题型/libc
+python3 remote_libc.py ./pwn ... --libc-dir <本地目录>
 ```
 
 ## 重要限制
