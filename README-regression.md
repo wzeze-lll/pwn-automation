@@ -2,12 +2,13 @@
 
 目的：改 autoexp/脚本后，快速确认已验证题目没退化。要求退出码 0 且输出命中 marker。
 
-> **克隆说明**：`regression-tests.json` 是开发机上的快照，29 条测试的 `cwd` 全部指向私有题库（`/mnt/work/题型/...`），题目二进制和脚本不在本仓库内。直接克隆后跑 `regress.py` 会把这些测试标为 `SKIP`（不会崩），要真正复跑需在本地题库把 `cwd` 改过去。`tests/binaries/` 是另外收录的自编靶子，不参与这份清单。
+> **克隆说明**：`regression-tests.json` 是开发机上的快照，29 条测试的 `cwd` 全部指向私有题库（`/mnt/work/题型/...`），题目二进制和脚本不在本仓库内。直接克隆后跑 `regress.py` 会把这些测试标为 `SKIP`（不会崩），要真正复跑需在本地题库把 `cwd` 改过去。`tests/binaries/` 的自编靶子不参与这份清单，它们有自己的清单 `tests/selftest.json`，见下文“一键自测”。
 
 ## 文件
 
 - `regress.py`：runner（标准库，无第三方依赖）
 - `regression-tests.json`：测试清单
+- `tests/selftest.json`：一键自测清单（仓库自带靶子）
 - VM 安装位置：`~/tools/regress.py`、`~/tools/regression-tests.json`、`~/tools/bin/regress`
 
 ## 用法
@@ -21,6 +22,27 @@ python3 regress.py --json                 # 输出 JSON 结果
 ```
 
 Runner 用 `$PYTHON`（默认当前解释器）执行 `cmd` 里的 `python` 占位；每个测试可带 `cwd`、`env`、`timeout`、`marker`（正则）。
+
+## 一键自测（tests/binaries）
+
+克隆下来就能跑，不需要私有题库：
+
+```bash
+python3 regress.py --selftest              # 10 个自带靶子全跑
+python3 regress.py --selftest --only bof-  # 只跑某个靶子
+python3 regress.py --selftest --list       # 看清单（模式、预期、超时）
+```
+
+每条测试固定跑 `python3 autoexp.py <靶子> --mode <模式> <参数...> --run`，成功判据是 autoexp 自己的“本地 PASS”。模式与参数写在 `tests/selftest.json` 里（4 条有 README-autoexp.md 样例记录可依，6 条按名字推断，条目里都写了 note）。
+
+清单条目有个 `expect` 字段，分两种：
+
+- `todo`（默认）：只出报告，不影响退出码。第一次跑全是这个意思——先看工具链自己能不能打通自己的靶子，不急着下结论。
+- `pass`：断言通过。跑完没过就退出 1。
+
+跑完如果某个 `todo` 通过了，报告会直接列出来，告诉你“把它的 expect 改成 pass 就能锁定”。锁定只在 VM 上亲眼确认通过之后做，别在没跑过的情况下改。
+
+要求：装 pwntools 的 Linux（VM 里跑），`--auto-pad` 的条目还要 gdb。首次全跑通常几分钟（ret2libc 要扫本地 libc 候选，稍慢）；单个条目默认超时 300 秒。跑完会在仓库根目录留下 `exploit_<名字>.py`（已在 .gitignore 里，不会进仓库）。
 
 ## 当前覆盖（29 项）
 
