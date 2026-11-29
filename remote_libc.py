@@ -7,7 +7,8 @@ remote_libc.py — 远程 libc 指纹（同一连接 dump GOT）
   1. 连接远程，等 prompt
   2. 在同一个连接里对多个 GOT 符号做 %N$s 任意读
   3. 用符号差值匹配：
-       - 本地 libc 候选库（~/tools/libc-candidates + 题型/libc）
+       - 本地 libc 候选库（~/tools/libc-candidates + 系统 libc；
+         题型/libc 是私有题库，不在默认搜索根里，需 --libc-dir 显式指定）
        - libc.rip（低 12 位）
   4. 输出最可能的 libc、system、/bin/sh、D = system - printf
   5. 可选：--brute-d 在 32 位下按 D 搜索 printf@got -> system
@@ -268,6 +269,11 @@ def main():
     ap.add_argument("--values", default="",
                     help='离线指纹，如 "printf=0x...,read=0x...,puts=0x..."')
     args = ap.parse_args()
+    # P2-5：--json 时 stdout 只出 JSON；人类可读输出改走 stderr。
+    # （remote_libc 依赖 pwntools，本机无法跑全流程；只做静态验证，见 REPORT）
+    _real_stdout = sys.stdout
+    if args.json:
+        sys.stdout = sys.stderr
     # --host/--port 只在需要联网时必填（泄漏或 --brute-d）；纯离线复算不用给
     needs_net = not args.values or bool(args.brute_d)
     if needs_net and (args.host is None or args.port is None):
@@ -352,6 +358,8 @@ def main():
         brute_d(args, elf, vals)
 
     if args.json:
+        # 恢复调用时的 stdout，只打印 JSON（P2-5：--json 必须是纯 JSON）
+        sys.stdout = _real_stdout
         print(json.dumps({"values": vals, "diffs": diffs,
                           "local": local[:5], "rip": rip[:5]}, indent=2))
 

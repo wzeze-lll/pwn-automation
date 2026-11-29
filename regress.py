@@ -17,6 +17,15 @@ import subprocess
 import sys
 import time
 
+try:
+    # 结构化运行记录只写一份，见 pwnkit/report.py（§3.6）
+    from pwnkit import report as _report
+    from pwnkit.models import Evidence as _Evidence, TestResult as _TestResult
+    from pwnkit.report import capture_environment as _capture_environment
+    from pwnkit.report import sha256_file as _sha256_file
+except ImportError:
+    _report = None
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_MANIFEST = os.path.join(HERE, "regression-tests.json")
 DEFAULT_SELFTEST = os.path.join(HERE, "tests", "selftest.json")
@@ -66,6 +75,7 @@ def load_selftest(path):
             sys.exit(2)
         tests.append({
             "name": name,
+            "binary": binary,
             "cwd": HERE,
             "cmd": ["python", "autoexp.py", binary, "--mode", mode,
                     *e.get("args", []), "--run"],
@@ -144,6 +154,61 @@ def run_one(t, python):
     return ok, elapsed, code, out
 
 
+def _to_test_result(t, ok, elapsed, code, out, python, is_selftest, env_profile):
+    """把一次 run_one 的结果转成 TestResult（§3.6 的 9 项必填）。"""
+    cmd = " ".join(python if c == "python" else c for c in t["cmd"])
+    if is_selftest:
+        sample = t.get("binary", t["name"])
+        sample_path = os.path.join(HERE, sample)
+    else:
+        sample = t["name"]
+        sample_path = None
+        for c in t["cmd"]:
+            if c.endswith(".py"):
+                sample_path = c if os.path.isabs(c) else os.path.join(t["cwd"], c)
+                break
+    try:
+        sample_sha = _sha256_file(sample_path) if sample_path else None
+    except Exception:
+        sample_sha = None
+    if code == "SKIP":
+        verdict, actual = "SKIP", out[:200]
+        skip_reason = out[:200]
+    elif code == "TIMEOUT":
+        verdict, actual = "FAIL", f"TIMEOUT（{t.get('timeout', 60)}s）"
+        skip_reason = ""
+    elif code == "MISSING":
+        verdict, actual = "FAIL", out[:200]
+        skip_reason = ""
+    else:
+        verdict = "PASS" if ok else "FAIL"
+        actual = (f"marker={t.get('marker', '')!r} code={code}"
+                  if ok else
+                  " | ".join(out.strip().splitlines()[-3:])[:200] or f"code={code}")
+        skip_reason = ""
+    env = env_profile.to_dict() if env_profile is not None else {}
+    return _TestResult(
+        sample=sample,
+        sample_sha256=sample_sha,
+        environment=env,
+        command=cmd,
+        expected=(f"marker {t.get('marker', '')!r} 且 exit 0"
+                  + (f"（expect={t['expect']}）" if is_selftest else "")),
+        actual=actual,
+        exit_code=code if isinstance(code, int) else None,
+        duration_s=round(elapsed, 1),
+        verdict=verdict,
+        skip_reason=skip_reason,
+        evidence=[_Evidence(
+            content=f"{t['name']} {verdict}",
+            source=sample, method="run", environment=env,
+            logs={"command": cmd,
+                  "exit_code": code if isinstance(code, int) else None,
+                  "output_ref": "log.txt",
+                  "duration_s": round(elapsed, 1)}).to_dict()],
+    )
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--manifest", default=None)
@@ -153,6 +218,10 @@ def main():
     ap.add_argument("--tail", type=int, default=8)
     ap.add_argument("--selftest", action="store_true",
                     help="一键自测：对 tests/binaries 里的靶子跑 autoexp --run")
+    ap.add_argument("--no-report", action="store_true",
+                    help="不写 reports/ 下的结构化运行记录")
+    ap.add_argument("--report-dir", default=None,
+                    help="结构化运行记录的父目录（默认 <仓库>/reports）")
     a = ap.parse_args()
 
     if a.selftest:
@@ -180,6 +249,20 @@ def main():
 
     python = os.environ.get("PYTHON", sys.executable)
     results = []
+    # 结构化运行记录（pwnkit.report；只新增 JSON 产物，不改终端输出）
+    run = None
+    env_profile = None
+    if _report is not None and not a.no_report:
+        try:
+            env_profile = _capture_environment(HERE)
+            target = "selftest" if a.selftest else "regression"
+            run = _report.start_run(target, {
+                "manifest": a.manifest or (DEFAULT_SELFTEST if a.selftest else DEFAULT_MANIFEST),
+                "only": a.only, "python": python,
+            }, reports_dir=a.report_dir or os.path.join(HERE, "reports"))
+        except Exception as e:
+            print(f"[!] 结构化报告启动失败（{e}），继续跑", file=sys.stderr)
+            run = None
     for i, t in enumerate(tests, 1):
         if not a.json:
             print(f"[{i}/{len(tests)}] {t['name']} ...", flush=True)
@@ -190,6 +273,10 @@ def main():
             entry["expect"] = t["expect"]
             entry["mode"] = t["mode"]
         results.append(entry)
+        if run is not None:
+            run.record(_to_test_result(t, ok, elapsed, code, out, python,
+                                       a.selftest, env_profile))
+            run.log(f"== {t['name']} {'PASS' if ok else 'FAIL'} ==\n" + out)
         if code == "SKIP":
             if not a.json:
                 print(f"    SKIP  ({out})", flush=True)
@@ -202,17 +289,25 @@ def main():
                     print("      | " + line[:200])
 
     if a.selftest:
-        return selftest_summary(results, a.json)
-
-    passed = sum(1 for r in results if r["ok"])
-    skipped = sum(1 for r in results if r["code"] == "SKIP")
-    tail = f"，{skipped} SKIP" if skipped else ""
-    if a.json:
-        print(json.dumps(results, ensure_ascii=False, indent=2))
+        code = selftest_summary(results, a.json)
     else:
-        print(f"\n== {passed}/{len(results)} PASS{tail} ==")
-    ran = len(results) - skipped
-    return 0 if ran > 0 and passed == ran else 1
+        passed = sum(1 for r in results if r["ok"])
+        skipped = sum(1 for r in results if r["code"] == "SKIP")
+        tail = f"，{skipped} SKIP" if skipped else ""
+        if a.json:
+            print(json.dumps(results, ensure_ascii=False, indent=2))
+        else:
+            print(f"\n== {passed}/{len(results)} PASS{tail} ==")
+        ran = len(results) - skipped
+        code = 0 if ran > 0 and passed == ran else 1
+    if run is not None:
+        try:
+            run_dir = _report.finish(run)
+            if not a.json:
+                print(f"[+] 结构化报告: {run_dir}")
+        except Exception as e:
+            print(f"[!] 结构化报告写失败（{e}）", file=sys.stderr)
+    return code
 
 
 if __name__ == "__main__":

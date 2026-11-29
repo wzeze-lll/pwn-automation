@@ -8,7 +8,20 @@
 #   pwnflow ./pwn --remote node4.buuoj.cn:12345
 # 输出: exploit_<名字>.py + pwnflow_<名字>.md
 from pwn import *
-import argparse, os, re, shutil, subprocess, sys
+import argparse, os, re, shutil, subprocess, sys, time
+
+try:
+    # seccomp 判定与结构化报告只写一份，见 pwnkit/（P1-17 收敛，§3.6）
+    from pwnkit.seccomp import check_binary as _seccomp_check_binary
+except ImportError:
+    _seccomp_check_binary = None
+try:
+    from pwnkit import report as _report
+    from pwnkit.models import Evidence as _Evidence, TestResult as _TestResult
+    from pwnkit.report import capture_environment as _capture_environment
+    from pwnkit.report import sha256_file as _sha256_file
+except ImportError:
+    _report = None
 
 try:
     import resource
@@ -24,7 +37,8 @@ AUTOEXP = os.environ.get("AUTOEXP") or next(
     os.path.join(HERE, "autoexp.py"))
 INTELPWN = os.environ.get("INTELPWN", os.path.expanduser("~/tools/intelpwn/intelpwn.py"))
 PY = sys.executable
-WIN_KEYS = ("win", "fun", "backdoor", "getshell", "callsystem", "shell", "flag")
+# 注意：不要把 "flag" 放进来——名为 flag 的数据符号会被误认成 win 目标（NIT-2）
+WIN_KEYS = ("win", "fun", "backdoor", "getshell", "callsystem", "shell")
 
 def find_win(elf):
     for k in WIN_KEYS:
@@ -39,26 +53,13 @@ def find_win(elf):
 def seccomp_blocked(binary):
     """返回 True=execve 被禁，False=放行，None=未知（工具缺失/输出无法解析）。
 
-    逐行解析 seccomp-tools dump：只有同一行出现 ALLOW 且含 execve/0x3b
-    才算放行（同 autoexp.py 的 seccomp_check）。
+    判定实现在 pwnkit.seccomp（与 autoexp 共用一份，P1-17 收敛）；
+    这里只保留旧的返回约定。pwnkit 缺失时明确提示并返回 None。
     """
-    try:
-        r = subprocess.run(["seccomp-tools", "dump", binary],
-                           capture_output=True, text=True, timeout=15)
-    except Exception:
+    if _seccomp_check_binary is None:
+        print("[!] 缺少 pwnkit/seccomp.py，seccomp 判定跳过（未知）")
         return None
-    text = r.stdout + r.stderr
-    if "sys_number" not in text and "seccomp" not in text.lower():
-        return None
-    allow_execve = False
-    last_return = ""
-    for line in text.splitlines():
-        if "return" in line:
-            last_return = line
-        if "ALLOW" in line and ("execve" in line or "0x0000003b" in line):
-            allow_execve = True
-    default_allow = "ALLOW" in last_return
-    return (not allow_execve) and (not default_allow)
+    return _seccomp_check_binary(binary).execve_blocked
 
 def recon(elf, binary, sc_blocked=None):
     funcs = list(elf.plt) if elf.plt else []
@@ -135,8 +136,14 @@ def gadget_inventory(elf, libc_elf=None):
     return inv
 
 def candidates(elf, libc, args, sc_blocked=False):
-    """按优先级给出可尝试的模式，越前面越简单。"""
+    """按优先级给出可尝试的模式，越前面越简单。
+
+    返回 (cands, skipped)：cands 是 [(mode, extra)]；skipped 是
+    [{mode, reason}]（gadget 预检跳过的与 ret2one_gadget 门控跳过的，
+    供结构化报告用；终端只打印，不重复记）。
+    """
     out = []
+    skipped = []
     win = find_win(elf)
     if (args.write_addr is not None and args.write_value is not None
             and args.write_offset is not None):
@@ -225,14 +232,19 @@ def candidates(elf, libc, args, sc_blocked=False):
             pass
         # ret2one_gadget：libc 泄漏后直接跳 one gadget，不用 system；
         # 另一个 lane 在 autoexp 里加这个模式，这里只按约定调它
+        # P2-4：没给 --libc 时静默跳过，不打印 [SKIP]（用户根本没要它）
         if libc and libc != "auto" and os.path.isfile(libc):
             if shutil.which("one_gadget"):
                 # --libc 由 run_autoexp 统一追加（和 ret2libc 一样），这里不重复传
                 out.append(("ret2one_gadget", []))
             else:
                 print("[SKIP] ret2one_gadget: 需要安装 one_gadget（gem install one_gadget）")
-        else:
+                skipped.append({"mode": "ret2one_gadget",
+                                "reason": "需要安装 one_gadget（gem install one_gadget）"})
+        elif libc:
             print("[SKIP] ret2one_gadget: 需要 --libc（给一个 libc 文件）")
+            skipped.append({"mode": "ret2one_gadget",
+                            "reason": "需要 --libc（给一个 libc 文件）"})
         if "read" in (elf.got or {}) and "system" in (elf.got or {}):
             out.append(("ret2csu", []))
             # srop 与 ret2csu 同条件：autoexp 会自动找 pop rax; syscall，
@@ -290,14 +302,21 @@ def candidates(elf, libc, args, sc_blocked=False):
                 missing = [g for g in req if inv.get(g) is None]
                 if missing:
                     print(f"[SKIP] {mode}: 缺 {', '.join(missing)}")
+                    skipped.append({"mode": mode,
+                                    "reason": f"缺 {', '.join(missing)}"})
                     continue
             kept.append((mode, extra))
         out = kept
-    return out
+    return out, skipped
 
 def run_autoexp(binary, mode, extra, libc, padding, out, loader="", libdir="", libc_ver=""):
+    """跑一次 autoexp；返回 (ok, text, align, cmd_str, exit_code)。
+
+    cmd_str 与 exit_code 供结构化报告（TestResult 的 command / exit_code）
+    用；ok 只认 autoexp 自己的"本地 PASS"。
+    """
     if not os.path.exists(AUTOEXP):
-        return False, f"[DIAG] 缺少工具：没找到 autoexp.py（{AUTOEXP}）；用 AUTOEXP=/path/to/autoexp.py 指定", None
+        return False, f"[DIAG] 缺少工具：没找到 autoexp.py（{AUTOEXP}）；用 AUTOEXP=/path/to/autoexp.py 指定", None, "", None
     cmd = [PY, AUTOEXP, binary, "--mode", mode, "--out", out, "--run"] + extra
     if libc:
         cmd += ["--libc", libc]
@@ -309,14 +328,15 @@ def run_autoexp(binary, mode, extra, libc, padding, out, loader="", libdir="", l
         cmd += ["--libdir", libdir]
     if mode not in ("fmtstr", "fmt-libc32", "pie-leak-fmt", "strlen-append", "fmt-write"):
         cmd += ["--padding", str(padding)] if padding else ["--auto-pad"]
+    cmd_str = " ".join(cmd)
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
     except subprocess.TimeoutExpired:
-        return False, "[DIAG] 超时：autoexp 600s 未结束", None
+        return False, "[DIAG] 超时：autoexp 600s 未结束", None, cmd_str, None
     text = r.stdout + r.stderr
     ok = "本地 PASS" in text
     m = re.search(r"\[OK\] (?:align|delta|fmt offset)=(\d+)", text)
-    return ok, text, (int(m.group(1)) if m else None)
+    return ok, text, (int(m.group(1)) if m else None), cmd_str, r.returncode
 
 def run_intelpwn(binary, libc):
     """可选：IntelPwn 侦察报告，不采用它生成的脚本。"""
@@ -335,9 +355,28 @@ def build_patched_path(binary):
     """_patched 副本路径：<原二进制>_patched。"""
     return binary + "_patched"
 
+def patchelf_cmds(patched, ld, libdir):
+    """patchelf 命令：分两次跑（pwninit #297 的教训）。
+
+    先 --set-rpath，再 --set-interpreter；一次调用里同时改两项，
+    失败时难以定位是哪一步坏的。
+    """
+    return [
+        ["patchelf", "--set-rpath", libdir, patched],
+        ["patchelf", "--set-interpreter", ld, patched],
+    ]
+
+
 def patchelf_cmd(patched, ld, libdir):
-    """patchelf 命令：换解释器 + 指到 libc 所在目录。"""
-    return ["patchelf", "--set-interpreter", ld, "--set-rpath", libdir, patched]
+    """返回两条 patchelf 命令拼成的 shell 串（只用于打印手动命令）。"""
+    return " && ".join(" ".join(c) for c in patchelf_cmds(patched, ld, libdir))
+
+
+def _remove_quietly(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 
 def find_loader_near_libc(libc):
     """在 libc 旁边找 ld 文件（ld-linux-x86-64.so.2 / ld-linux.so.2 / ld.so / ld-*.so）。"""
@@ -362,6 +401,10 @@ def prepare_patched(binary, libc, loader):
     条件：--libc 给了一个 libc 文件，且 --loader 给了（或 libc 旁边有 ld）。
     返回 (patched 路径或 None, 说明行)。成功时复制二进制并跑 patchelf；
     任何一步失败都不报错退出，只返回原因、继续用原二进制。
+    顺序（P2-8）：先检查 patchelf 是否存在，再复制——失败不留残留副本；
+    patchelf 分两次调用（先 --set-rpath，再 --set-interpreter，pwninit #297）；
+    失败时打印手动命令（NIT-3）并删掉残留副本。
+    每次运行都重新拷一份干净的原二进制（NIT-6，见 README-autoexp.md）。
     """
     if not libc or libc == "auto" or not os.path.isfile(libc):
         return None, "[*] _patched: 跳过（需要 --libc 给一个 libc 文件）"
@@ -370,22 +413,27 @@ def prepare_patched(binary, libc, loader):
         return None, "[*] _patched: 跳过（需要 --loader，或 libc 旁边放一个 ld 文件）"
     patched = build_patched_path(binary)
     libdir = os.path.dirname(os.path.abspath(libc))
-    cmd = patchelf_cmd(patched, ld, libdir)
+    manual = patchelf_cmd(patched, ld, libdir)
+    if shutil.which("patchelf") is None:
+        return None, ("[*] _patched: 未找到 patchelf，手动跑："
+                      + manual + "；继续用原二进制")
     try:
         shutil.copy2(binary, patched)
     except OSError as e:
         return None, f"[*] _patched: 复制失败（{e}），继续用原二进制"
-    if shutil.which("patchelf") is None:
-        return None, ("[*] _patched: 未找到 patchelf，手动跑："
-                      + " ".join(cmd) + "；继续用原二进制")
-    try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-    except Exception as e:
-        return None, f"[*] _patched: patchelf 没跑起来（{e}），继续用原二进制"
-    if r.returncode != 0:
-        err = (r.stderr or "").strip().splitlines()
-        detail = err[0][:120] if err else f"exit={r.returncode}"
-        return None, f"[*] _patched: patchelf 失败（{detail}），继续用原二进制"
+    for cmd in patchelf_cmds(patched, ld, libdir):
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        except Exception as e:
+            _remove_quietly(patched)
+            return None, (f"[*] _patched: patchelf 没跑起来（{e}），手动跑："
+                          + manual + "；残留副本已删，继续用原二进制")
+        if r.returncode != 0:
+            err = (r.stderr or "").strip().splitlines()
+            detail = err[0][:120] if err else f"exit={r.returncode}"
+            _remove_quietly(patched)
+            return None, (f"[*] _patched: patchelf 失败（{detail}），手动跑："
+                          + manual + "；残留副本已删，继续用原二进制")
     return patched, (f"[+] _patched: 已生成 {patched}"
                      f"（interpreter={ld}，rpath={libdir}），后续试验用这个副本")
 
@@ -397,6 +445,8 @@ def main():
                     help="按版本从 libc-offsets.json 选 libc（如 2.31-0ubuntu9.9）")
     ap.add_argument("--padding", type=int)
     ap.add_argument("--remote", help="host:port（只写进报告，本地验证照常）")
+    ap.add_argument("--no-report", action="store_true",
+                    help="不写 reports/ 下的结构化运行记录")
     ap.add_argument("--no-intelpwn", action="store_true")
     ap.add_argument("--target-byte", default="0x3f", help="canary-s-pie 的目标低字节")
     ap.add_argument("--success", default="", help="非 shell 题的成功字符串")
@@ -464,6 +514,25 @@ def main():
     out = f"exploit_{name}.py"
     report = f"pwnflow_{name}.md"
 
+    # 结构化运行记录（pwnkit.report；只新增 JSON 产物，不改终端输出）
+    run = None
+    env_profile = None
+    if _report is not None and not args.no_report:
+        try:
+            env_profile = _capture_environment(HERE)
+            run = _report.start_run(name, {
+                "binary": args.binary, "libc": args.libc,
+                "libc_ver": args.libc_ver, "padding": args.padding,
+                "remote": args.remote, "seccomp_blocked": sc_blocked,
+            }, reports_dir=os.path.join(HERE, "reports"))
+        except Exception as e:
+            print(f"[!] 结构化报告启动失败（{e}），继续跑流水线")
+            run = None
+    try:
+        sample_sha = _sha256_file(args.binary)
+    except Exception:
+        sample_sha = None
+
     intel = ""
     intel_report = None
     if not args.no_intelpwn and not os.path.exists(INTELPWN):
@@ -478,13 +547,17 @@ def main():
             if "EXPLOITABLE" in line or "padding" in line.lower():
                 print("  " + line.strip()[:120])
 
-    # _patched 准备：在选候选之前，先把二进制拷一份并换上题目 libc 的解释器
-    patched, patched_note = prepare_patched(args.binary, args.libc, args.loader)
-    print(patched_note)
-    target_binary = patched or args.binary
-
-    cands = candidates(elf, args.libc, args, sc_blocked is True)
+    cands, skipped_cands = candidates(elf, args.libc, args, sc_blocked is True)
+    # _patched 准备（NIT-4）：只有在有候选时才做，避免空候选时白跑一次
+    patched, target_binary = None, args.binary
+    if cands:
+        patched, patched_note = prepare_patched(args.binary, args.libc, args.loader)
+        print(patched_note)
+        target_binary = patched or args.binary
     print(f"[2/3] 候选路线: {[c[0] for c in cands] or '无'}")
+    if run is not None:
+        run.config["candidates"] = [c[0] for c in cands]
+        run.config["skipped_candidates"] = skipped_cands
     results, used, align = [], None, None
     removed_stale = False
     for mode, extra in cands:
@@ -493,10 +566,38 @@ def main():
         # 生成的残留脚本，避免被误当成可用 exploit（之前成功跑出的
         # 脚本若本次没被重写，不动它）
         before = os.path.getmtime(out) if os.path.exists(out) else None
-        ok, text, a = run_autoexp(target_binary, mode, extra, args.libc, args.padding, out,
-                                  loader=args.loader, libdir=args.libdir,
-                                  libc_ver=args.libc_ver)
+        t0 = time.time()
+        ok, text, a, cmd_str, code = run_autoexp(
+            target_binary, mode, extra, args.libc, args.padding, out,
+            loader=args.loader, libdir=args.libdir, libc_ver=args.libc_ver)
+        elapsed = time.time() - t0
         results.append((mode, ok, a))
+        if run is not None:
+            diag = [l for l in text.splitlines()
+                    if l.startswith("[DIAG]") or l.startswith("[HINT]")]
+            rel = (os.path.relpath(target_binary, HERE)
+                   if os.path.abspath(target_binary).startswith(os.path.abspath(HERE))
+                   else target_binary)
+            run.record(_TestResult(
+                sample=rel,
+                sample_sha256=sample_sha,
+                environment=env_profile.to_dict() if env_profile else {},
+                command=cmd_str,
+                expected="本地 PASS",
+                actual=("本地 PASS（exit %s）" % code if ok else
+                        (diag[0][:200] if diag else "未通过")),
+                exit_code=code,
+                duration_s=round(elapsed, 1),
+                verdict="PASS" if ok else "FAIL",
+                evidence=[_Evidence(
+                    content=f"{mode} {'PASS' if ok else 'FAIL'}",
+                    source=target_binary, method="run",
+                    environment=env_profile.to_dict() if env_profile else {},
+                    logs={"command": cmd_str, "exit_code": code,
+                          "output_ref": "log.txt",
+                          "duration_s": round(elapsed, 1)}).to_dict()],
+            ))
+            run.log(f"== {mode} {'PASS' if ok else 'FAIL'} ==\n" + text)
         if ok:
             used, align = mode, a
             print(f"  -> {mode} PASS (align/delta={a})")
@@ -552,6 +653,12 @@ def main():
                 f.write(f"注意：失败候选生成的 `{out}` 已删除，避免误用。\n")
 
     print(f"[+] 报告: {report}")
+    if run is not None:
+        try:
+            run_dir = _report.finish(run)
+            print(f"[+] 结构化报告: {run_dir}")
+        except Exception as e:
+            print(f"[!] 结构化报告写失败（{e}）")
     sys.exit(0 if used else 1)
 
 if __name__ == "__main__":

@@ -10,11 +10,12 @@ CTF Pwn 自动化工具链：**侦察 → 偏移 → 地址 → 原语 → 目�
 
 | 文件 | 作用 |
 |---|---|
-| `autoexp.py` | 核心，约 3900 行。按模式生成 exploit 并本地 CHECK，支持 20+ 种栈 / fmt / canary 利用模式 |
+| `autoexp.py` | 核心，约 4400 行。按模式生成 exploit 并本地 CHECK，支持 20+ 种栈 / fmt / canary 利用模式 |
 | `pwnflow.py` | 组合流水线：IntelPwn 侦察（可选）→ 按保护/符号排候选 → autoexp 生成验证 → 失败换下一条 |
+| `pwnkit/` | 共享包：唯一的 seccomp 判定、pyelftools 解析层、六个数据模型、结构化运行记录（见 `pwnkit/` 内各模块 docstring） |
 | `remote_libc.py` | 同一连接 dump 多个 GOT，用符号差值 + 低 12 位匹配远程 libc，输出 `system` / `binsh` / `D` |
 | `libc_ver.py` | libc 版本偏移速查、泄漏低 12 位反查构建、本地 libc/ld 配对查询 |
-| `libc-offsets.json` / `libc-pairs.json` | 20 条构建的 `puts/system/binsh/read` 偏移 + 本地配对库 |
+| `libc-offsets.json` / `libc-pairs.json` | 21 条构建的 `puts/system/binsh/read` 偏移 + 本地配对库 |
 | `regress.py` / `regression-tests.json` | 回归 runner：改完工具后快速确认已验证题目没退化（清单指向私有题库，克隆后测试会标 SKIP） |
 | `tests/binaries/` | 自编靶子（`libc_test`、`fmt_test`、`pie_read`、`orw_test` 等），用于复现部分已验证样例（清单见 [`tests/binaries/README.md`](tests/binaries/README.md)；一键自测：`python3 regress.py --selftest`） |
 
@@ -26,7 +27,6 @@ CTF Pwn 自动化工具链：**侦察 → 偏移 → 地址 → 原语 → 目�
 - gdb + [pwndbg](https://github.com/pwndbg/pwndbg)（阶段 2 的 cyclic 实测和失败取证要用）
 - 可选：`seccomp-tools`（recon 自动检测沙箱）、`patchelf`（切换题目 loader/libc）、`one_gadget`
 - 可选：[IntelPwn](https://github.com/guaidao2/intelpwn)（`pwnflow` 的侦察后端，**未包含在本仓库**）
-- radare2 可选，仅部分流程使用
 
 最小安装：
 
@@ -75,7 +75,7 @@ python3 libc_ver.py show 2.31-0ubuntu9.9
 
 ## 支持的模式
 
-栈：`ret2win`、`ret2libc`（amd64 + i386 cdecl）、`ret2csu`、`srop`、`seccomp-orw`、`strlen-append`、`pie-partial`、`pie-leak-fmt`
+栈：`ret2win`、`ret2libc`（amd64 + i386 cdecl）、`ret2one_gadget`（amd64，需 `one_gadget`，不在 `--mode auto` 里）、`ret2csu`、`srop`、`seccomp-orw`、`strlen-append`、`pie-partial`、`pie-leak-fmt`
 
 Canary：`canary-fmt`、`canary-s-pie`、`canary-got`、`fork-canary`、`canary-ret2libc`
 
@@ -105,6 +105,7 @@ Canary：`canary-fmt`、`canary-s-pie`、`canary-got`、`fork-canary`、`canary-
 .
 ├── autoexp.py                 # 核心生成器
 ├── pwnflow.py                 # 流水线
+├── pwnkit/                    # 共享包：seccomp / elfio / models / report
 ├── remote_libc.py             # 远程 libc 指纹
 ├── libc_ver.py                # libc 版本速查
 ├── libc-offsets.json

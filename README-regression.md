@@ -42,7 +42,7 @@ python3 regress.py --selftest --list       # 看清单（模式、预期、超�
 
 跑完如果某个 `todo` 通过了，报告会直接列出来，告诉你“把它的 expect 改成 pass 就能锁定”。锁定只在 VM 上亲眼确认通过之后做，别在没跑过的情况下改。
 
-要求：装 pwntools 的 Linux（VM 里跑），`--auto-pad` 的条目还要 gdb。首次全跑通常几分钟（ret2libc 要扫本地 libc 候选，稍慢）；单个条目默认超时 300 秒。跑完会在仓库根目录留下 `exploit_<名字>.py`（已在 .gitignore 里，不会进仓库）。
+要求：装 pwntools 的 Linux（VM 里跑），`--auto-pad` 的条目还要 gdb。首次全跑通常几分钟（ret2libc 要扫本地 libc 候选，稍慢）；单个条目默认超时 300 秒。跑完会在仓库根目录留下 `<靶子名>.exp.py`（`*.exp.py` 已在 .gitignore 里，不会进仓库）。
 
 ## 当前覆盖（29 项）
 

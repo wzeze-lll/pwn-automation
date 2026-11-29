@@ -41,11 +41,15 @@ python3 remote_libc.py ./pwn --host H --port 9999 --ssl --sni H \
   0.60 (3/5)  ~/tools/libc-candidates/libc6-i386-2.23-0ubuntu11.3.so
     system=0x3a950 binsh=0x15912b D=-0xe6e0
 [result] 推荐 D = -0xe6e0（system - printf）
+[!] 置信度不足：ratio=0.60 (3/5)，D 仅供参考，写 GOT 前请核对
 ```
 
 - `ratio` 是差值精确匹配比例；
 - `D` 可直接用于 32 位 GOT 写：`target = printf_leak + D`；
-- 本地候选比 libc.rip 更可靠时，优先本地候选。
+- 本地候选比 libc.rip 更可靠时，优先本地候选；但只有 ratio ≥ 0.8、
+  或比 rip 高 0.2 以上时才优先本地，否则用 rip 最高的——
+  上面这例 ratio 只有 0.60，所以多打了一行 `[!]` 置信度不足警告，
+  D 只能当参考，不能直接拿去写 GOT。
 
 ## 候选库
 

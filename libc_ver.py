@@ -28,7 +28,9 @@ def load():
 
 
 def val(entry, key):
-    return int(entry[key], 16)
+    """取偏移；缺 key 时返回 None（调用方跳过该条目，不抛 KeyError，NIT-5）。"""
+    v = entry.get(key)
+    return int(v, 16) if v is not None else None
 
 
 def fmt(entry, keys=("puts", "system", "binsh", "read")):
@@ -58,11 +60,20 @@ def cmd_pair(args):
     with open(path, encoding="utf-8") as f:
         entries = json.load(f).get("entries", [])
     hits = []
+    excluded = []
     for e in entries:
         off = e.get("symbols", {}).get(sym)
         if off and (int(off, 16) & 0xFFF) == low:
-            hits.append(e)
+            # P1-16：pair_ok=false 是隔离的坏数据，默认排除；
+            # --include-quarantined 才放行（否则算出的 base 不能用）
+            if e.get("pair_ok") is False and not args.include_quarantined:
+                excluded.append(e)
+            else:
+                hits.append(e)
     print(f"symbol={sym} low12={low:#x} hits={len(hits)}  db={path}")
+    if excluded:
+        print(f"（另有 {len(excluded)} 条匹配但 pair_ok=false，已隔离；"
+              f"用 --include-quarantined 查看）")
     for e in hits:
         off = int(e["symbols"][sym], 16)
         ld = (e.get("ld") or {}).get("path", "NO_LD")
@@ -94,8 +105,12 @@ def cmd_show(args):
         return 1
     for e in rows:
         print(fmt(e))
-        print(f"    system-puts = {val(e,'system')-val(e,'puts'):#x}"
-              f"   binsh-system = {val(e,'binsh')-val(e,'system'):#x}")
+        sp, sb, bs = val(e, "system"), val(e, "puts"), val(e, "binsh")
+        if None in (sp, sb, bs):
+            print("    （部分偏移缺失，差值略过）")
+        else:
+            print(f"    system-puts = {sp - sb:#x}"
+                  f"   binsh-system = {bs - sp:#x}")
     return 0
 
 
@@ -106,6 +121,8 @@ def cmd_find(args):
     hits = []
     for e in rows:
         off = val(e, sym)
+        if off is None:
+            continue
         base = leak - off
         if base > 0x10000 and base & 0xFFF == 0:
             hits.append((e, base))
@@ -114,7 +131,10 @@ def cmd_find(args):
         return 1
     print(f"leak={leak:#x} sym={sym}  候选 {len(hits)} 个：")
     for e, base in hits:
-        print(f"  {e['id']:44s} base={base:#x}  system={base+val(e,'system'):#x}  binsh={base+val(e,'binsh'):#x}")
+        system, binsh = val(e, "system"), val(e, "binsh")
+        extra = (f"  system={base + system:#x}  binsh={base + binsh:#x}"
+                 if system is not None and binsh is not None else "  （部分偏移缺失）")
+        print(f"  {e['id']:44s} base={base:#x}{extra}")
     if len(hits) > 1:
         print("  （多个候选，用第二个泄漏符号的差值再筛）")
     return 0
@@ -128,7 +148,11 @@ def cmd_diff(args):
     e = rows[0]
     print(fmt(e))
     for a, b in (("puts", "system"), ("system", "binsh"), ("puts", "read")):
-        print(f"  {b}-{a} = {val(e,b)-val(e,a):#x}")
+        va, vb = val(e, a), val(e, b)
+        if va is None or vb is None:
+            print(f"  {b}-{a} = （缺 {a if va is None else b} 偏移）")
+        else:
+            print(f"  {b}-{a} = {vb - va:#x}")
     return 0
 
 
@@ -157,6 +181,8 @@ def main():
     g.add_argument("--low", help="符号低 12 位，如 0x850")
     g.add_argument("--leak", help="泄漏地址，如 0x7b553c314850")
     p.add_argument("--db")
+    p.add_argument("--include-quarantined", action="store_true",
+                   help="同时显示 pair_ok=false 的隔离条目（默认排除，P1-16）")
     p.set_defaults(func=cmd_pair)
 
     p = sub.add_parser("diff")

@@ -6,6 +6,8 @@ venv/
 libc-candidates/
 exploits/
 exploit_*.py
+*.exp.py
+reports/
 pwnflow_*.md
 pwnflow_*.intelpwn.txt
 *.core

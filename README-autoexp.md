@@ -159,7 +159,7 @@ python3 pwnflow.py ./jarvisoj_fm --write-addr 0x804a02c --write-value 4 --write-
   --loader .../2.23/i386/ld-linux.so.2 --libdir .../2.23/i386/lib
 ```
 
-流程：IntelPwn 侦察（可选）→ `--libc` 给了文件且 `--loader` 给了（或 libc 旁边有 ld）时，先拷一份 `<二进制>_patched` 并用 patchelf 换解释器、指 rpath，后续试验都用这个副本（patchelf 缺失或失败时打印手动命令、继续用原二进制，报告里会记）→ 按保护/符号排候选路线（`fmt-write → strlen-append → seccomp-orw → canary 组（fork-canary、canary-s-pie、canary-fmt、canary-ret2libc、canary-got）→ ret2win → ret2libc → ret2one_gadget → ret2csu → srop → pie-partial → pie-leak-fmt → fmt-leak-win → fmtstr → fmt-libc32`，带条件的分支只在满足条件时加入）→ 排好候选后先做 gadget 清单预检，缺必需 gadget 的候选直接跳过（`[SKIP] <模式>: 缺 …`，srop 只记录不跳过），清单打在 `[GADGET]` 行 → autoexp 生成并本地验证 → 失败自动换下一条 → 写 `exploit_<名字>.py` 和 `pwnflow_<名字>.md`。fmt-two-stage、fmt-menu、fmt-bytewise、fmt-one-shot、fmt-login 没有可靠的自动判定条件，流水线不排它们，需手工 `python3 autoexp.py --mode …`。
+流程：IntelPwn 侦察（可选）→ `--libc` 给了文件且 `--loader` 给了（或 libc 旁边有 ld）时，先拷一份 `<二进制>_patched` 并用 patchelf 换解释器、指 rpath，后续试验都用这个副本（每次运行都重新拷一份干净的原二进制，旧副本会被覆盖，不残留上一次失败的 patchelf 结果；patchelf 缺失或失败时打印手动命令、删掉残留副本、继续用原二进制，报告里会记）→ 按保护/符号排候选路线（`fmt-write → strlen-append → seccomp-orw → canary 组（fork-canary、canary-s-pie、canary-fmt、canary-ret2libc、canary-got）→ ret2win → ret2libc → ret2one_gadget → ret2csu → srop → pie-partial → pie-leak-fmt → fmt-leak-win → fmtstr → fmt-libc32`，带条件的分支只在满足条件时加入）→ 排好候选后先做 gadget 清单预检，缺必需 gadget 的候选直接跳过（`[SKIP] <模式>: 缺 …`，srop 只记录不跳过），清单打在 `[GADGET]` 行 → autoexp 生成并本地验证 → 失败自动换下一条 → 写 `exploit_<名字>.py` 和 `pwnflow_<名字>.md`。fmt-two-stage、fmt-menu、fmt-bytewise、fmt-one-shot、fmt-login 没有可靠的自动判定条件，流水线不排它们，需手工 `python3 autoexp.py --mode …`。
 
 ## 已验证样例
 

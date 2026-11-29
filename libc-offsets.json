@@ -15,13 +15,14 @@
     {"id": "libc6_2.35-0ubuntu3.4_amd64", "arch": "amd64", "puts": "0x80e50", "system": "0x50d70", "binsh": "0x1d8698", "read": "0x1149c0", "buildid": "a43bfc84"},
     {"id": "libc6_2.35-0ubuntu3.13_amd64", "arch": "amd64", "puts": "0x80e50", "system": "0x50d70", "binsh": "0x1d8678", "read": "0x114850", "buildid": "095c7ba1"},
 
-    {"id": "libc6_2.23-0ubuntu11.3_i386", "arch": "i386", "puts": "0x5fcb0", "system": "0x3adb0", "binsh": "0x15bb2b", "read": "0xd5c20", "buildid": ""},
+    {"id": "libc6_2.23-0ubuntu11.3_i386", "arch": "i386", "puts": "0x5fcb0", "system": "0x3adb0", "binsh": "0x15bb2b", "read": "0xd5c20", "buildid": "18f76128"},
     {"id": "libc6-i386_2.23-0ubuntu11.3_amd64", "arch": "i386", "puts": "0x5f150", "system": "0x3a950", "binsh": "0x15912b", "read": "0xd4460", "buildid": "635101ae"},
     {"id": "buu-2.23-i386 (libc-2.23.buu.so)", "arch": "i386", "puts": "0x5f140", "system": "0x3a940", "binsh": "0x15902b", "read": "0xd4350", "buildid": "local"},
-    {"id": "libc6-i386_2.27-3ubuntu1_amd64", "arch": "i386", "puts": "0x67360", "system": "0x3cd10", "binsh": "0x17b8cf", "read": "0xe5620", "buildid": ""},
-    {"id": "libc6_2.27-3ubuntu1.6_i386", "arch": "i386", "puts": "0x67d90", "system": "0x3d3d0", "binsh": "0x17e1db", "read": "0xe6e40", "buildid": ""},
+    {"id": "libc6-i386_2.27-3ubuntu1_amd64", "arch": "i386", "puts": "0x67360", "system": "0x3cd10", "binsh": "0x17b8cf", "read": "0xe5620", "buildid": "63b3d43a"},
+    {"id": "libc6_2.27-3ubuntu1_i386", "arch": "i386", "puts": "0x67b40", "system": "0x3d200", "binsh": "0x17e0cf", "read": "0xe6cb0", "buildid": "0e188ec5"},
+    {"id": "libc6_2.27-3ubuntu1.6_i386", "arch": "i386", "puts": "0x67d90", "system": "0x3d3d0", "binsh": "0x17e1db", "read": "0xe6e40", "buildid": "950ee16c"},
     {"id": "libc6-i386_2.31-0ubuntu9.9_amd64", "arch": "i386", "puts": "0x6d1e0", "system": "0x41360", "binsh": "0x18b363", "read": "0xf0540", "buildid": "8c11d7b4"},
-    {"id": "libc6-i386_2.31-0ubuntu9.14_amd64", "arch": "i386", "puts": "0x6d1e0", "system": "0x41360", "binsh": "0x18c363", "read": "0xf0780", "buildid": ""},
-    {"id": "libc6-i386_2.35-0ubuntu3.4_amd64", "arch": "i386", "puts": "0x72880", "system": "0x47cd0", "binsh": "0x1b90f5", "read": "0x1085e0", "buildid": ""}
+    {"id": "libc6-i386_2.31-0ubuntu9.14_amd64", "arch": "i386", "puts": "0x6d1e0", "system": "0x41360", "binsh": "0x18c363", "read": "0xf0780", "buildid": "c7ac4662"},
+    {"id": "libc6-i386_2.35-0ubuntu3.4_amd64", "arch": "i386", "puts": "0x72880", "system": "0x47cd0", "binsh": "0x1b90f5", "read": "0x1085e0", "buildid": "e81b75fc"}
   ]
 }
