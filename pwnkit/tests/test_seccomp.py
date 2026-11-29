@@ -6,7 +6,9 @@
   python3 pwnkit/tests/test_seccomp.py
 
 样本来源见 fixtures/seccomp/README.md：twctf-2016-diary 与 libseccomp-asm
-是 seccomp-tools README 的逐字引用；denylist-with-banner 与 no-filter
+是 seccomp-tools README 的逐字引用；defcon-2020-bdooos 是 seccomp-tools
+测试夹具（disasm_spec.rb 'aarch64' 例）对真实 DEF CON 2020 过滤器的
+期望输出逐字引用；denylist-with-banner 与 no-filter
 是明确标注的构造样本，不冒充真实样本。
 """
 import os
@@ -56,6 +58,20 @@ class TestVerdictRealSamples(unittest.TestCase):
         self.assertTrue(v.affects_target["open"])
         self.assertFalse(v.affects_target["write"])
         self.assertEqual(set(v.blocked_syscalls), {"execve", "open", "read"})
+
+    def test_defcon_2020_bdooos(self):
+        """真实样本：aarch64 白名单 + 默认 KILL；execve 不在放行集。"""
+        v = verdict(_load("defcon-2020-bdooos.txt"))
+        self.assertEqual(v.default_action, "KILL")
+        self.assertFalse(v.default_allow)
+        self.assertTrue(v.execve_blocked)
+        self.assertEqual(set(v.explicitly_allowed), {"read", "write"})
+        self.assertEqual(set(v.explicitly_blocked), set())
+        self.assertTrue(v.affects_target["execve"])
+        self.assertTrue(v.affects_target["open"])
+        self.assertFalse(v.affects_target["read"])
+        self.assertFalse(v.affects_target["write"])
+        self.assertEqual(set(v.blocked_syscalls), {"execve", "open"})
 
 
 class TestVerdictDiscriminatingSample(unittest.TestCase):

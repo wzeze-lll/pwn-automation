@@ -13,6 +13,18 @@
   spec/data/libseccomp.asm` 后 disasm 的输出，逐字引用。
   形状：allow-list（write/close/dup/exit 放行），其余 ERRNO(5)，
   最后一行是 arch/x32 守卫的 `return KILL`。
+- `defcon-2020-bdooos.txt`：seccomp-tools 测试夹具
+  `spec/disasm/disasm_spec.rb` 的 `'aarch64'` 例，对
+  `spec/data/DEF-CON-2020-bdooos.bpf` 的期望 disasm 输出，逐字引用
+  （https://github.com/david942j/seccomp-tools，2026-11-29 读取）。
+  该 `.bpf` 是 DEF CON 2020 题目 bdooos 的真实过滤器；本文本是工具
+  对它的 disasm 渲染（与 `libseccomp-asm.txt` 同类——也是 disasm
+  输出，不是 live `dump` 命令的逐字终端记录；README 本身只刊登了
+  一份 dump 文本，即 twctf-2016-diary，已在用）。
+  形状：allow-list（ioctl/read/write/ppoll/exit_group/futex/
+  sigaltstack/rt_sigaction/rt_sigreturn/sendto/recvfrom/setsockopt/
+  munmap 共 14 个调用放行），其余 `KILL_PROCESS`，最后一行是
+  arch 守卫失败的 `return KILL`。
 
 ## 构造样本（手工构造，明确标注，绝不冒充真实样本）
 
@@ -34,5 +46,6 @@
 |---|---|---|---|
 | twctf-2016-diary | ALLOW | True（显式 KILL） | 旧公式会误判 False；显式推断修掉了它 |
 | libseccomp-asm | KILL | True | 白名单，execve 不在放行集 |
+| defcon-2020-bdooos | KILL | True | aarch64 白名单，execve 不在放行集 |
 | denylist-with-banner | None（尾行非 return） | True | 分歧样本；旧 pwnflow 规则会判 False |
 | no-filter | None | None（无法判定） | reason 非空 |

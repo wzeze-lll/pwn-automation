@@ -19,6 +19,8 @@ CTF Pwn 自动化工具链：**侦察 → 偏移 → 地址 → 原语 → 目�
 | `regress.py` / `regression-tests.json` | 回归 runner：改完工具后快速确认已验证题目没退化（清单指向私有题库，克隆后测试会标 SKIP） |
 | `tests/binaries/` | 自编靶子（`libc_test`、`fmt_test`、`pie_read`、`orw_test` 等），用于复现部分已验证样例（清单见 [`tests/binaries/README.md`](tests/binaries/README.md)；一键自测：`python3 regress.py --selftest`） |
 
+> **解析层约定**：ELF 的唯一事实来源是 pyelftools（`pwnkit/elfio.py`）。任何加载 ELF 的地方必须走 `context.binary = ELF(...)` 联动（arch/bits/endian 全局跟随），禁止依赖 pwntools 默认 context（默认 arch 是 i386）拼汇编或搜 gadget——SROP 的 `asm("pop rax; syscall; ret")` 在 amd64 下直接失败，就是这个原因。
+
 ## 环境要求
 
 - Linux x86_64（开发/验证环境为 Ubuntu 22.04；Mac 不能直接执行 ELF 靶子）

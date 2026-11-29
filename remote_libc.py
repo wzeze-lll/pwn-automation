@@ -270,7 +270,6 @@ def main():
                     help='离线指纹，如 "printf=0x...,read=0x...,puts=0x..."')
     args = ap.parse_args()
     # P2-5：--json 时 stdout 只出 JSON；人类可读输出改走 stderr。
-    # （remote_libc 依赖 pwntools，本机无法跑全流程；只做静态验证，见 REPORT）
     _real_stdout = sys.stdout
     if args.json:
         sys.stdout = sys.stderr
