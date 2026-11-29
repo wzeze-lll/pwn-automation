@@ -8,7 +8,7 @@
 #   pwnflow ./pwn --remote node4.buuoj.cn:12345
 # 输出: exploit_<名字>.py + pwnflow_<名字>.md
 from pwn import *
-import argparse, os, re, subprocess, sys
+import argparse, os, re, shutil, subprocess, sys
 
 try:
     import resource
@@ -70,6 +70,69 @@ def recon(elf, binary, sc_blocked=None):
     print(f"[RECON] {elf.arch}/{elf.bits}bit PIE={elf.pie} Canary={elf.canary} "
           f"NX={elf.nx} RELRO={elf.relro}")
     print(f"[RECON] PLT: {funcs}")
+
+GADGETS = ["pop rdi; ret", "pop rsi; ret", "pop rdx; ret",
+           "ret", "syscall", "pop rax; ret"]
+
+# 模式 -> 尝试前必须有的 gadget；缺了直接跳过，不生成注定失败的脚本。
+# srop 只记录不跳过：autoexp 自己会找 pop rax; syscall; ret，找不到时干净退出。
+GADGET_REQUIREMENTS = {
+    "ret2libc": ["pop rdi; ret"],
+    "srop": ["pop rax; ret", "syscall"],
+}
+
+def _gadget_address(g):
+    """从 ROP.find_gadget 的返回值里取地址（Gadget 对象 / int / 序列都兼容）。"""
+    if g is None:
+        return None
+    if isinstance(g, int):
+        return g
+    addr = getattr(g, "address", None)
+    if isinstance(addr, int):
+        return addr
+    try:
+        return int(g[0])
+    except Exception:
+        return None
+
+def _gadget_addr(rop, elf, name):
+    """查一个 gadget 的地址，找不到返回 None。"""
+    try:
+        return _gadget_address(rop.find_gadget([i.strip() for i in name.split(";")]))
+    except Exception:
+        pass
+    if name == "syscall":
+        # ROP 搜索有时找不到 syscall，退到可执行段里找 0f 05 再反汇编确认
+        try:
+            for addr in elf.search(asm("syscall", arch=elf.arch), executable=True):
+                if "syscall" in disasm(elf.read(addr, 2), vaddr=addr, arch=elf.arch):
+                    return addr
+        except Exception:
+            pass
+    return None
+
+def gadget_inventory(elf, libc_elf=None):
+    """查关键 gadget 在不在：binary 先查，libc（给了才查）后查。
+
+    返回 {gadget 名: 地址或 None}。查不到不抛错，只记 None。
+    """
+    inv = {}
+    try:
+        rop = ROP(elf)
+    except Exception:
+        rop = None
+    libc_rop = None
+    if libc_elf is not None:
+        try:
+            libc_rop = ROP(libc_elf)
+        except Exception:
+            libc_rop = None
+    for name in GADGETS:
+        addr = _gadget_addr(rop, elf, name) if rop is not None else None
+        if addr is None and libc_rop is not None:
+            addr = _gadget_addr(libc_rop, libc_elf, name)
+        inv[name] = addr
+    return inv
 
 def candidates(elf, libc, args, sc_blocked=False):
     """按优先级给出可尝试的模式，越前面越简单。"""
@@ -160,6 +223,16 @@ def candidates(elf, libc, args, sc_blocked=False):
                 out.append(("ret2libc", [] if libc else ["--libc", "auto"]))
         except Exception:
             pass
+        # ret2one_gadget：libc 泄漏后直接跳 one gadget，不用 system；
+        # 另一个 lane 在 autoexp 里加这个模式，这里只按约定调它
+        if libc and libc != "auto" and os.path.isfile(libc):
+            if shutil.which("one_gadget"):
+                # --libc 由 run_autoexp 统一追加（和 ret2libc 一样），这里不重复传
+                out.append(("ret2one_gadget", []))
+            else:
+                print("[SKIP] ret2one_gadget: 需要安装 one_gadget（gem install one_gadget）")
+        else:
+            print("[SKIP] ret2one_gadget: 需要 --libc（给一个 libc 文件）")
         if "read" in (elf.got or {}) and "system" in (elf.got or {}):
             out.append(("ret2csu", []))
             # srop 与 ret2csu 同条件：autoexp 会自动找 pop rax; syscall，
@@ -196,6 +269,30 @@ def candidates(elf, libc, args, sc_blocked=False):
             "--loader", args.loader,
             "--libdir", args.libdir, "--success", args.success,
         ]))
+    # gadget 预检：缺必需 gadget 的候选直接跳过（srop 只记录，不跳过）
+    req_modes = [m for m, _ in out if m in GADGET_REQUIREMENTS]
+    if req_modes:
+        libc_elf = None
+        if libc and libc != "auto":
+            try:
+                if os.path.isfile(libc):
+                    libc_elf = ELF(libc, checksec=False)
+            except Exception:
+                libc_elf = None
+        inv = gadget_inventory(elf, libc_elf)
+        print("[GADGET] " + " ".join(
+            "%s=%s" % (g, ("0x%x" % a) if a is not None else "缺")
+            for g, a in inv.items()))
+        kept = []
+        for mode, extra in out:
+            req = GADGET_REQUIREMENTS.get(mode)
+            if req and mode != "srop":
+                missing = [g for g in req if inv.get(g) is None]
+                if missing:
+                    print(f"[SKIP] {mode}: 缺 {', '.join(missing)}")
+                    continue
+            kept.append((mode, extra))
+        out = kept
     return out
 
 def run_autoexp(binary, mode, extra, libc, padding, out, loader="", libdir="", libc_ver=""):
@@ -233,6 +330,64 @@ def run_intelpwn(binary, libc):
     except subprocess.TimeoutExpired:
         return "[超时] IntelPwn 300s 未结束"
     return (r.stdout + r.stderr)
+
+def build_patched_path(binary):
+    """_patched 副本路径：<原二进制>_patched。"""
+    return binary + "_patched"
+
+def patchelf_cmd(patched, ld, libdir):
+    """patchelf 命令：换解释器 + 指到 libc 所在目录。"""
+    return ["patchelf", "--set-interpreter", ld, "--set-rpath", libdir, patched]
+
+def find_loader_near_libc(libc):
+    """在 libc 旁边找 ld 文件（ld-linux-x86-64.so.2 / ld-linux.so.2 / ld.so / ld-*.so）。"""
+    d = os.path.dirname(os.path.abspath(libc))
+    for name in ("ld-linux-x86-64.so.2", "ld-linux.so.2", "ld.so"):
+        p = os.path.join(d, name)
+        if os.path.isfile(p):
+            return p
+    try:
+        for name in sorted(os.listdir(d)):
+            if name.startswith("ld-") and name.endswith(".so"):
+                p = os.path.join(d, name)
+                if os.path.isfile(p):
+                    return p
+    except OSError:
+        pass
+    return None
+
+def prepare_patched(binary, libc, loader):
+    """_patched 准备阶段。
+
+    条件：--libc 给了一个 libc 文件，且 --loader 给了（或 libc 旁边有 ld）。
+    返回 (patched 路径或 None, 说明行)。成功时复制二进制并跑 patchelf；
+    任何一步失败都不报错退出，只返回原因、继续用原二进制。
+    """
+    if not libc or libc == "auto" or not os.path.isfile(libc):
+        return None, "[*] _patched: 跳过（需要 --libc 给一个 libc 文件）"
+    ld = loader if (loader and os.path.isfile(loader)) else find_loader_near_libc(libc)
+    if not ld:
+        return None, "[*] _patched: 跳过（需要 --loader，或 libc 旁边放一个 ld 文件）"
+    patched = build_patched_path(binary)
+    libdir = os.path.dirname(os.path.abspath(libc))
+    cmd = patchelf_cmd(patched, ld, libdir)
+    try:
+        shutil.copy2(binary, patched)
+    except OSError as e:
+        return None, f"[*] _patched: 复制失败（{e}），继续用原二进制"
+    if shutil.which("patchelf") is None:
+        return None, ("[*] _patched: 未找到 patchelf，手动跑："
+                      + " ".join(cmd) + "；继续用原二进制")
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    except Exception as e:
+        return None, f"[*] _patched: patchelf 没跑起来（{e}），继续用原二进制"
+    if r.returncode != 0:
+        err = (r.stderr or "").strip().splitlines()
+        detail = err[0][:120] if err else f"exit={r.returncode}"
+        return None, f"[*] _patched: patchelf 失败（{detail}），继续用原二进制"
+    return patched, (f"[+] _patched: 已生成 {patched}"
+                     f"（interpreter={ld}，rpath={libdir}），后续试验用这个副本")
 
 def main():
     ap = argparse.ArgumentParser(description="IntelPwn + autoexp 组合流水线")
@@ -323,6 +478,11 @@ def main():
             if "EXPLOITABLE" in line or "padding" in line.lower():
                 print("  " + line.strip()[:120])
 
+    # _patched 准备：在选候选之前，先把二进制拷一份并换上题目 libc 的解释器
+    patched, patched_note = prepare_patched(args.binary, args.libc, args.loader)
+    print(patched_note)
+    target_binary = patched or args.binary
+
     cands = candidates(elf, args.libc, args, sc_blocked is True)
     print(f"[2/3] 候选路线: {[c[0] for c in cands] or '无'}")
     results, used, align = [], None, None
@@ -333,7 +493,7 @@ def main():
         # 生成的残留脚本，避免被误当成可用 exploit（之前成功跑出的
         # 脚本若本次没被重写，不动它）
         before = os.path.getmtime(out) if os.path.exists(out) else None
-        ok, text, a = run_autoexp(args.binary, mode, extra, args.libc, args.padding, out,
+        ok, text, a = run_autoexp(target_binary, mode, extra, args.libc, args.padding, out,
                                   loader=args.loader, libdir=args.libdir,
                                   libc_ver=args.libc_ver)
         results.append((mode, ok, a))
@@ -359,11 +519,15 @@ def main():
             for line in text.strip().splitlines():
                 print("    " + line.strip())
 
+    if not used and patched:
+        print("[*] _patched 全失败，原二进制未重跑，可手工试")
+
     with open(report, "w") as f:
         f.write(f"# pwnflow: {name}\n\n")
         f.write("| 项目 | 值 |\n|---|---|\n")
         f.write(f"| 架构 | {elf.arch}/{elf.bits} |\n| PIE | {elf.pie} |\n")
-        f.write(f"| Canary | {elf.canary} |\n| NX | {elf.nx} |\n| RELRO | {elf.relro} |\n\n")
+        f.write(f"| Canary | {elf.canary} |\n| NX | {elf.nx} |\n| RELRO | {elf.relro} |\n")
+        f.write(f"| 目标二进制 | {target_binary}{'（_patched 副本）' if patched else ''} |\n\n")
         f.write("| 尝试 | 结果 | 相位 |\n|---|---|---|\n")
         for mode, ok, a in results:
             f.write(f"| {mode} | {'PASS' if ok else 'FAIL'} | {a if a is not None else '-'} |\n")
@@ -373,15 +537,17 @@ def main():
             f.write("```bash\n")
             if args.remote:
                 host, port = args.remote.split(":")
-                f.write(f"ALIGN={align} HOST={host} PORT={port} python3 {out} {args.binary}\n")
+                f.write(f"ALIGN={align} HOST={host} PORT={port} python3 {out} {target_binary}\n")
             else:
-                f.write(f"python3 {out} {args.binary}\n")
+                f.write(f"python3 {out} {target_binary}\n")
             f.write("```\n")
         else:
             if intel_report:
                 f.write(f"结论：当前模式都未通过，看 `{intel_report}` 和 DIAG 输出。\n")
             else:
                 f.write("结论：当前模式都未通过，看 DIAG 输出。\n")
+            if patched:
+                f.write("注意：_patched 副本全失败，原二进制未重跑，可手工试。\n")
             if removed_stale:
                 f.write(f"注意：失败候选生成的 `{out}` 已删除，避免误用。\n")
 

@@ -25,6 +25,7 @@
 |---|---|---|
 | `ret2win` | 有 win/backdoor 类符号的非 PIE 栈题 | 自动试 0/1/2 个 ret |
 | `ret2libc` | 无 win、有 `pop rdi; ret`、有匹配 libc | 泄漏 puts 后算基址；两阶段相位相反；`--return-sym` 可把回跳目标从 main 换成 repeater |
+| `ret2one_gadget` | 无 win、有 `pop rdi; ret`、有匹配 libc、64 位 | 泄漏 puts 后算基址，逐个试 `one_gadget --raw` 的偏移直跳 execve；每个偏移的约束打印在日志里（只打印，不预判）；需先装 one_gadget（`gem install one_gadget`）；`--libc` 必给，或自动扫描本地 libc；不在 `--mode auto` 里 |
 | `ret2csu` | 非 PIE amd64、无 `pop rdi`、有 `__libc_csu_init` | 自动找 pop/call 段；csu 调 `read(0,bss,len)` 写 `/bin/sh`，再调 `system(bss)` |
 | `srop` | 有 `pop rax; syscall`、固定可写 DATA、能读第二阶段 | 两次 SROP，靠 f1.rsp 指向 DATA+STAGE2_OFF 做栈迁移；`--pop-rax/--syscall/--srop-data/--stage2-offset` |
 | `pie-partial` | PIE 无泄漏，溢出函数由 main 调用 | **必须 read 型输入**；gets 的 `\x00` 会破坏第 3 字节；需多次重试基址窗口；无符号时可用 `--target-offset` 给目标函数静态偏移 |
@@ -158,7 +159,7 @@ python3 pwnflow.py ./jarvisoj_fm --write-addr 0x804a02c --write-value 4 --write-
   --loader .../2.23/i386/ld-linux.so.2 --libdir .../2.23/i386/lib
 ```
 
-流程：IntelPwn 侦察（可选）→ 按保护/符号排候选路线（`fmt-write → strlen-append → seccomp-orw → canary 组（fork-canary、canary-s-pie、canary-fmt、canary-ret2libc、canary-got）→ ret2win → ret2libc → ret2csu → srop → pie-partial → pie-leak-fmt → fmt-leak-win → fmtstr → fmt-libc32`，带条件的分支只在满足条件时加入）→ autoexp 生成并本地验证 → 失败自动换下一条 → 写 `exploit_<名字>.py` 和 `pwnflow_<名字>.md`。fmt-two-stage、fmt-menu、fmt-bytewise、fmt-one-shot、fmt-login 没有可靠的自动判定条件，流水线不排它们，需手工 `python3 autoexp.py --mode …`。
+流程：IntelPwn 侦察（可选）→ `--libc` 给了文件且 `--loader` 给了（或 libc 旁边有 ld）时，先拷一份 `<二进制>_patched` 并用 patchelf 换解释器、指 rpath，后续试验都用这个副本（patchelf 缺失或失败时打印手动命令、继续用原二进制，报告里会记）→ 按保护/符号排候选路线（`fmt-write → strlen-append → seccomp-orw → canary 组（fork-canary、canary-s-pie、canary-fmt、canary-ret2libc、canary-got）→ ret2win → ret2libc → ret2one_gadget → ret2csu → srop → pie-partial → pie-leak-fmt → fmt-leak-win → fmtstr → fmt-libc32`，带条件的分支只在满足条件时加入）→ 排好候选后先做 gadget 清单预检，缺必需 gadget 的候选直接跳过（`[SKIP] <模式>: 缺 …`，srop 只记录不跳过），清单打在 `[GADGET]` 行 → autoexp 生成并本地验证 → 失败自动换下一条 → 写 `exploit_<名字>.py` 和 `pwnflow_<名字>.md`。fmt-two-stage、fmt-menu、fmt-bytewise、fmt-one-shot、fmt-login 没有可靠的自动判定条件，流水线不排它们，需手工 `python3 autoexp.py --mode …`。
 
 ## 已验证样例
 
