@@ -508,6 +508,14 @@ def main():
             ap.error("--remote 必须是 host:port（如 node4.buuoj.cn:12345），port 为数字")
 
     elf = ELF(args.binary, checksec=False)
+    # 试点：elfio 解析画像挂到结构化报告（只加、不改行为；pwnkit/elfio
+    # 缺失或 profile() 出错时静默跳过，绝不能让本次运行失败）
+    elf_profile = None
+    try:
+        from pwnkit.elfio import profile as _elfio_profile
+        elf_profile = _elfio_profile(args.binary)
+    except Exception:
+        elf_profile = None
     sc_blocked = seccomp_blocked(args.binary)
     recon(elf, args.binary, sc_blocked)
     name = os.path.basename(args.binary)
@@ -578,6 +586,21 @@ def main():
             rel = (os.path.relpath(target_binary, HERE)
                    if os.path.abspath(target_binary).startswith(os.path.abspath(HERE))
                    else target_binary)
+            ev = [_Evidence(
+                content=f"{mode} {'PASS' if ok else 'FAIL'}",
+                source=target_binary, method="run",
+                environment=env_profile.to_dict() if env_profile else {},
+                logs={"command": cmd_str, "exit_code": code,
+                      "output_ref": "log.txt",
+                      "duration_s": round(elapsed, 1)}).to_dict()]
+            if elf_profile is not None:
+                ev.append(_Evidence(
+                    content=(f"elfio BinaryProfile: {elf_profile.arch}/"
+                             f"{elf_profile.bits}bit PIE={elf_profile.is_pie} "
+                             f"sha256={elf_profile.sha256}"),
+                    source=args.binary, method="elfio",
+                    environment=env_profile.to_dict() if env_profile else {},
+                    logs={"profile": elf_profile.to_dict()}).to_dict())
             run.record(_TestResult(
                 sample=rel,
                 sample_sha256=sample_sha,
@@ -589,13 +612,7 @@ def main():
                 exit_code=code,
                 duration_s=round(elapsed, 1),
                 verdict="PASS" if ok else "FAIL",
-                evidence=[_Evidence(
-                    content=f"{mode} {'PASS' if ok else 'FAIL'}",
-                    source=target_binary, method="run",
-                    environment=env_profile.to_dict() if env_profile else {},
-                    logs={"command": cmd_str, "exit_code": code,
-                          "output_ref": "log.txt",
-                          "duration_s": round(elapsed, 1)}).to_dict()],
+                evidence=ev,
             ))
             run.log(f"== {mode} {'PASS' if ok else 'FAIL'} ==\n" + text)
         if ok:

@@ -21,12 +21,12 @@ pyelftools 已是 pwntools 的依赖（pwntools 的 ELF 类本身就是它的子
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import sys
 
 from pwnkit.models import BinaryProfile, new_verification
+from pwnkit.report import sha256_file
 
 # PLT 里命中即算"危险函数"（autoexp recon 的口径 + system；见 §3.1）
 DANGEROUS_FUNCTIONS = (
@@ -86,14 +86,6 @@ def disassembler(path: str):
     if arch == "i386":
         return Cs(CS_ARCH_X86, CS_MODE_32 | CS_MODE_LITTLE_ENDIAN)
     raise ValueError(f"disassembler 暂不支持 {arch}（{path}），只支持 amd64/i386")
-
-
-def _sha256(path: str) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def profile(path: str) -> BinaryProfile:
@@ -183,7 +175,7 @@ def profile(path: str) -> BinaryProfile:
         dangerous = [x for x in DANGEROUS_FUNCTIONS if x in plt_names]
         return BinaryProfile(
             binary="./" + os.path.basename(path),
-            sha256=_sha256(path),
+            sha256=sha256_file(path),
             arch=arch,
             bits=bits,
             endian=endian,
