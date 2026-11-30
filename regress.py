@@ -88,11 +88,14 @@ def load_selftest(path):
     return tests
 
 
-def selftest_summary(results, as_json):
+def selftest_summary(results, as_json, strict=False):
     """自测收尾：todo 只报告不判；只有 expect=pass 的条目决定退出码。"""
+    asserted = [r for r in results if r.get("expect") == "pass"]
     if as_json:
         print(json.dumps(results, ensure_ascii=False, indent=2))
-        asserted = [r for r in results if r.get("expect") == "pass"]
+        if strict and not asserted:
+            print("严格模式：没有 expect=pass 的有效断言", file=sys.stderr)
+            return 5
         return 0 if all(r["ok"] for r in asserted) else 1
     asserted = [r for r in results if r.get("expect") == "pass"]
     todo = [r for r in results if r.get("expect") == "todo"]
@@ -109,7 +112,7 @@ def selftest_summary(results, as_json):
     failed_asserted = [r["name"] for r in asserted if not r["ok"]]
     if not asserted:
         print("\n当前全部为 todo，未做任何断言（VM 上确认通过后改 expect=pass 锁定）。")
-        return 0
+        return 5 if strict else 0
     if failed_asserted:
         print(f"\n未通过的断言：{', '.join(failed_asserted)}")
         return 1
@@ -118,7 +121,14 @@ def selftest_summary(results, as_json):
     return 0
 
 
-def run_one(t, python):
+def run_one(t, python, strict=False):
+    marker = t.get("marker", "")
+    try:
+        pattern = re.compile(marker)
+    except (re.error, TypeError):
+        return False, 0.0, "CONFIG", "marker 必须是有效的正则表达式"
+    if strict and (not marker or pattern.search("") is not None):
+        return False, 0.0, "CONFIG", "严格模式要求非空且不能匹配空文本的 marker"
     name = t["name"]
     cwd = t["cwd"]
     if not os.path.isdir(cwd):
@@ -215,6 +225,8 @@ def main():
     ap.add_argument("--only", action="append", default=[])
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--strict", action="store_true",
+                    help="CI 严格验收：要求有效 marker、禁止跳过回归，自测必须有 pass 断言")
     ap.add_argument("--tail", type=int, default=8)
     ap.add_argument("--selftest", action="store_true",
                     help="一键自测：对 tests/binaries 里的靶子跑 autoexp --run")
@@ -232,7 +244,9 @@ def main():
         tests = [t for t in tests if any(s in t["name"] for s in a.only)]
     if not tests:
         print("没有匹配的测试", file=sys.stderr)
-        return 1
+        if a.json:
+            print("[]")
+        return 5 if a.strict else 1
     if a.list:
         if a.json:
             print(json.dumps([{"name": t["name"], "cwd": t["cwd"],
@@ -266,7 +280,7 @@ def main():
             run = None
     for i, t in enumerate(tests, 1):
         print(f"[{i}/{len(tests)}] {t['name']} ...", file=progress, flush=True)
-        ok, elapsed, code, out = run_one(t, python)
+        ok, elapsed, code, out = run_one(t, python, strict=a.strict)
         entry = {"name": t["name"], "ok": ok, "elapsed": round(elapsed, 1),
                  "code": code}
         if a.selftest:
@@ -287,7 +301,7 @@ def main():
                 print("      | " + line[:200], file=progress)
 
     if a.selftest:
-        code = selftest_summary(results, a.json)
+        code = selftest_summary(results, a.json, strict=a.strict)
     else:
         passed = sum(1 for r in results if r["ok"])
         skipped = sum(1 for r in results if r["code"] == "SKIP")
@@ -296,7 +310,7 @@ def main():
             print(json.dumps(results, ensure_ascii=False, indent=2))
         print(f"\n== {passed}/{len(results)} PASS{tail} ==", file=progress)
         ran = len(results) - skipped
-        code = 0 if ran > 0 and passed == ran else 1
+        code = 0 if ran > 0 and passed == ran and (not a.strict or skipped == 0) else 1
     if run is not None:
         try:
             run_dir = _report.finish(run)

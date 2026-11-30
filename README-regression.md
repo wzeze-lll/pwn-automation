@@ -93,3 +93,17 @@ python3 regress.py --selftest --list       # 看清单（模式、预期、超�
 python3 -m unittest discover -s tests -p 'test_regress.py'
 ```
 
+
+## 严格验收模式
+
+参考 [pytest 区分未执行测试与通过的退出状态](https://docs.pytest.org/en/stable/reference/exit-codes.html)，增加可选 `--strict`，保留默认探索流程：
+
+```bash
+python3 regress.py --selftest --strict --json > results.json
+python3 regress.py --manifest your-tests.json --strict --json > results.json
+```
+
+- 严格模式要求 marker 有效、非空且不能匹配空文本；不满足时不启动对应命令。
+- 普通回归中，只要有 SKIP 就不通过；自测中 `todo` 仍仅供探索，必须至少存在一个 `expect=pass` 断言，所有 pass 断言都要成功。
+- 未匹配任何测试，或自测全部为 todo 时，严格模式返回 5；执行或断言失败返回 1；有效断言全部通过返回 0。此状态码并不表示远程利用已成功。
+- `--json` 保持纯 JSON 标准输出。未匹配测试时输出 `[]`，说明写入标准错误。

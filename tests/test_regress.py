@@ -1,6 +1,8 @@
 """Runner checks with harmless Python commands; no ELF or remote connections."""
 import importlib.util
 import json
+import io
+from contextlib import redirect_stdout, redirect_stderr
 from pathlib import Path
 import subprocess
 import sys
@@ -15,12 +17,12 @@ spec.loader.exec_module(regress)
 
 
 class RunnerTests(unittest.TestCase):
-    def run_manifest(self, tests):
+    def run_manifest(self, tests, *args):
         with tempfile.TemporaryDirectory() as tmp:
             manifest = Path(tmp) / 'tests.json'
             manifest.write_text(json.dumps({'tests': tests}))
             return subprocess.run([sys.executable, str(ROOT / 'regress.py'), '--json', '--no-report',
-                                   '--manifest', str(manifest)], capture_output=True, text=True)
+                                   '--manifest', str(manifest), *args], capture_output=True, text=True)
 
     def case(self, program, **changes):
         return dict(name='fixture', cwd=str(ROOT), cmd=['python', '-c', program],
@@ -57,6 +59,38 @@ class RunnerTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(code, 'TIMEOUT')
         self.assertEqual(output, 'failure evidence')
+
+    def test_strict_missing_marker_never_runs(self):
+        case = self.case('print("MARKER")'); case.pop('marker')
+        with patch.object(regress.subprocess, 'run') as run:
+            self.assertEqual(regress.run_one(case, sys.executable, strict=True)[2], 'CONFIG')
+            run.assert_not_called()
+
+    def test_bad_or_vacuous_marker_is_rejected(self):
+        for marker in ('[', '.*', None):
+            case = self.case(''); case['marker'] = marker
+            with patch.object(regress.subprocess, 'run') as run:
+                self.assertEqual(regress.run_one(case, sys.executable, strict=True)[2], 'CONFIG')
+                run.assert_not_called()
+
+    def test_strict_partial_skip_fails(self):
+        case = self.case('print("MARKER")'); case['cwd'] = '/nonexistent-regress-fixture'
+        result = self.run_manifest([self.case('print("MARKER")'), case], '--strict')
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(len(json.loads(result.stdout)), 2)
+
+    def test_strict_empty_selection_returns_five(self):
+        result = self.run_manifest([self.case('print("MARKER")')], '--strict', '--only', 'absent')
+        self.assertEqual(result.returncode, 5)
+        self.assertEqual(json.loads(result.stdout), [])
+
+    def test_strict_selftest_todo_only_is_not_acceptance(self):
+        rows = [dict(name='fixture', expect='todo', ok=True, elapsed=0)]
+        for as_json in (False, True):
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(regress.selftest_summary(rows, as_json, strict=True), 5)
+                self.assertEqual(regress.selftest_summary(rows, as_json), 0)
+                self.assertEqual(regress.selftest_summary([{**rows[0], 'expect':'pass'}], as_json, strict=True), 0)
 
 
 if __name__ == '__main__':
