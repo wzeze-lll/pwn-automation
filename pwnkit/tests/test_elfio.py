@@ -10,6 +10,7 @@ readelf -h/-l/-d/-n/-s/-r 的解析结果逐项比对（审计 §4.4 的 readelf
 本机没有 pwntools/capstone：elfio 的解析走 /tmp 的 pyelftools 副本
 （PYTHONPATH 指向解压后的 pyelftools-0.33，仅测试用，不安装）；
 disassembler() 用注入的假 capstone 模块验证构造参数。
+未装 pyelftools 时 elfio 相关测试自动跳过（只测 seccomp / models / report 部分）。
 """
 import hashlib
 import os
@@ -24,6 +25,14 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, REPO)
 
 from pwnkit import elfio  # noqa: E402
+
+try:
+    import elftools  # noqa: F401
+    _HAS_ELFTOOLS = True
+except ImportError:
+    _HAS_ELFTOOLS = False
+
+_SKIP_NO_ELFTOOLS = "pyelftools 未安装，跳过 elfio 测试（在 VM 里装 pwntools 后再跑）"
 
 ELF_DIR = os.environ.get("PWNKIT_TEST_ELF_DIR")
 if not ELF_DIR and len(sys.argv) > 1 and os.path.isdir(sys.argv[1]):
@@ -106,6 +115,7 @@ def _oracle(path):
     return o
 
 
+@unittest.skipIf(not _HAS_ELFTOOLS, _SKIP_NO_ELFTOOLS)
 class TestProfileMatchesReadelf(unittest.TestCase):
     def test_all_elfs(self):
         missing = [n for n in ELF_NAMES if not os.path.isfile(os.path.join(ELF_DIR, n))]
@@ -136,6 +146,7 @@ class TestProfileMatchesReadelf(unittest.TestCase):
                 self.assertEqual(p.dangerous_functions, expected_dangerous)
 
 
+@unittest.skipIf(not _HAS_ELFTOOLS, _SKIP_NO_ELFTOOLS)
 class TestArchTriplet(unittest.TestCase):
     def test_triplet(self):
         self.assertEqual(elfio.arch_triplet(os.path.join(ELF_DIR, "bof")),
@@ -147,6 +158,7 @@ class TestArchTriplet(unittest.TestCase):
 
 
 class TestDisassembler(unittest.TestCase):
+    @unittest.skipIf(not _HAS_ELFTOOLS, _SKIP_NO_ELFTOOLS)
     def test_builds_fresh_cs_per_elf(self):
         """用假 capstone 验证：每次按 ELF 头现建 Cs，不复用全局默认。"""
         calls = []

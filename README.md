@@ -38,6 +38,14 @@ python3 -m venv ~/.venv-pwn
 pip install -r requirements.txt
 ```
 
+自测（在 VM 里跑，已装 pwntools 后）：
+
+```bash
+python3 -m unittest discover -s pwnkit/tests
+```
+
+未装 pyelftools 的机器上，elfio 相关测试会自动跳过。
+
 ## 快速开始
 
 ```bash
