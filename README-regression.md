@@ -82,3 +82,14 @@ python3 regress.py --selftest --list       # 看清单（模式、预期、超�
 - 测试串行执行，全量约几分钟；失败会打印最后 8 行。
 - 路径依赖 VM 的 `/mnt/work/...` 与 `/mnt/work-host/...`，换机器要改 manifest。
 - 这是工具回归，不是能力证明；新增能力仍要单独验收再入清单。
+
+## 回归报告的机器读取
+
+`python3 regress.py --json > results.json` 的标准输出只包含 JSON 数组；进度、失败日志和汇总写入标准错误。全部 SKIP 仍返回非零退出码，不能算通过。超时输出会保留 stdout 和 stderr，便于定位失败。
+
+检查 runner 本身（不运行 ELF、不连接远程目标）：
+
+```bash
+python3 -m unittest discover -s tests -p 'test_regress.py'
+```
+

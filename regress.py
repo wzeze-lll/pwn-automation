@@ -142,9 +142,9 @@ def run_one(t, python):
         out = (r.stdout or "") + (r.stderr or "")
         code = r.returncode
     except subprocess.TimeoutExpired as e:
-        out = ((e.stdout or "") + (e.stderr or "")) if isinstance(e.stdout, str) else ""
-        if isinstance(e.stdout, bytes):
-            out = e.stdout.decode(errors="replace") + (e.stderr or b"").decode(errors="replace")
+        def decode(value):
+            return value.decode(errors="replace") if isinstance(value, bytes) else (value or "")
+        out = decode(e.stdout) + decode(e.stderr)
         code = "TIMEOUT"
     except FileNotFoundError as e:
         return False, 0.0, "SKIP", f"命令或目录不存在：{e.filename}"
@@ -248,6 +248,7 @@ def main():
         return 0
 
     python = os.environ.get("PYTHON", sys.executable)
+    progress = sys.stderr if a.json else sys.stdout
     results = []
     # 结构化运行记录（pwnkit.report；只新增 JSON 产物，不改终端输出）
     run = None
@@ -264,8 +265,7 @@ def main():
             print(f"[!] 结构化报告启动失败（{e}），继续跑", file=sys.stderr)
             run = None
     for i, t in enumerate(tests, 1):
-        if not a.json:
-            print(f"[{i}/{len(tests)}] {t['name']} ...", flush=True)
+        print(f"[{i}/{len(tests)}] {t['name']} ...", file=progress, flush=True)
         ok, elapsed, code, out = run_one(t, python)
         entry = {"name": t["name"], "ok": ok, "elapsed": round(elapsed, 1),
                  "code": code}
@@ -278,15 +278,13 @@ def main():
                                        a.selftest, env_profile))
             run.log(f"== {t['name']} {'PASS' if ok else 'FAIL'} ==\n" + out)
         if code == "SKIP":
-            if not a.json:
-                print(f"    SKIP  ({out})", flush=True)
+            print(f"    SKIP  ({out})", file=progress, flush=True)
             continue
-        if not a.json:
-            print(f"    {'PASS' if ok else 'FAIL'}  ({elapsed:.1f}s, code={code})", flush=True)
-            if not ok and a.tail:
-                lines = out.strip().splitlines()[-a.tail:]
-                for line in lines:
-                    print("      | " + line[:200])
+        print(f"    {'PASS' if ok else 'FAIL'}  ({elapsed:.1f}s, code={code})", file=progress, flush=True)
+        if not ok and a.tail:
+            lines = out.strip().splitlines()[-a.tail:]
+            for line in lines:
+                print("      | " + line[:200], file=progress)
 
     if a.selftest:
         code = selftest_summary(results, a.json)
@@ -296,15 +294,13 @@ def main():
         tail = f"，{skipped} SKIP" if skipped else ""
         if a.json:
             print(json.dumps(results, ensure_ascii=False, indent=2))
-        else:
-            print(f"\n== {passed}/{len(results)} PASS{tail} ==")
+        print(f"\n== {passed}/{len(results)} PASS{tail} ==", file=progress)
         ran = len(results) - skipped
         code = 0 if ran > 0 and passed == ran else 1
     if run is not None:
         try:
             run_dir = _report.finish(run)
-            if not a.json:
-                print(f"[+] 结构化报告: {run_dir}")
+            print(f"[+] 结构化报告: {run_dir}", file=progress)
         except Exception as e:
             print(f"[!] 结构化报告写失败（{e}）", file=sys.stderr)
     return code

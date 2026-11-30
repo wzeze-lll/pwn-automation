@@ -1,0 +1,63 @@
+"""Runner checks with harmless Python commands; no ELF or remote connections."""
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location('regress', ROOT / 'regress.py')
+regress = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(regress)
+
+
+class RunnerTests(unittest.TestCase):
+    def run_manifest(self, tests):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / 'tests.json'
+            manifest.write_text(json.dumps({'tests': tests}))
+            return subprocess.run([sys.executable, str(ROOT / 'regress.py'), '--json', '--no-report',
+                                   '--manifest', str(manifest)], capture_output=True, text=True)
+
+    def case(self, program, **changes):
+        return dict(name='fixture', cwd=str(ROOT), cmd=['python', '-c', program],
+                    marker='MARKER', **changes)
+
+    def test_json_stdout_is_parseable(self):
+        result = self.run_manifest([self.case('print("MARKER")')])
+        self.assertEqual(result.returncode, 0)
+        self.assertTrue(json.loads(result.stdout)[0]['ok'])
+        self.assertIn('PASS', result.stderr)
+
+    def test_exit_zero_without_marker_is_failure(self):
+        result = self.run_manifest([self.case('print("no evidence")')])
+        self.assertEqual(result.returncode, 1)
+        self.assertFalse(json.loads(result.stdout)[0]['ok'])
+
+    def test_marker_with_nonzero_exit_is_failure(self):
+        result = self.run_manifest([self.case('print("MARKER");raise SystemExit(2)')])
+        self.assertEqual(result.returncode, 1)
+        self.assertFalse(json.loads(result.stdout)[0]['ok'])
+
+    def test_all_skipped_is_not_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            case = self.case('print("MARKER")')
+            case['cwd'] = str(Path(tmp) / 'absent')
+            result = self.run_manifest([case])
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(json.loads(result.stdout)[0]['code'], 'SKIP')
+
+    def test_timeout_keeps_stderr_without_stdout(self):
+        error = subprocess.TimeoutExpired(['python'], 1, output=None, stderr=b'failure evidence')
+        with patch.object(regress.subprocess, 'run', side_effect=error):
+            ok, _, code, output = regress.run_one(self.case(''), sys.executable)
+        self.assertFalse(ok)
+        self.assertEqual(code, 'TIMEOUT')
+        self.assertEqual(output, 'failure evidence')
+
+
+if __name__ == '__main__':
+    unittest.main()
