@@ -133,19 +133,23 @@ def run_one(t, python, strict=False):
     cwd = t["cwd"]
     if not os.path.isdir(cwd):
         return False, 0.0, "SKIP", f"cwd 不存在：{cwd}（清单里的题库不在本仓库，需改成本地路径）"
-    cmd = [python if c == "python" else c for c in t["cmd"]]
-    # 清单脚本文件缺失是测试本身坏了，判 FAIL；只有解释器/可执行文件
-    # 本身缺失（subprocess 抛 FileNotFoundError）才判 SKIP
-    for c in cmd:
-        if c.endswith(".py"):
-            script = c if os.path.isabs(c) else os.path.join(cwd, c)
-            if not os.path.isfile(script):
-                return False, 0.0, "MISSING", f"清单脚本不存在：{script}"
+    raw_cmd = t["cmd"]
+    if not isinstance(raw_cmd, list) or not raw_cmd or not all(isinstance(arg, str) for arg in raw_cmd):
+        return False, 0.0, "CONFIG", "cmd 必须是非空字符串列表"
+    cmd = list(raw_cmd)
+    if cmd[0] == "python":
+        cmd[0] = python
+    # Only the interpreter's script argument is a script. Later *.py arguments
+    # can be output paths or ordinary data; let the invoked program handle them.
+    if len(cmd) > 1 and os.path.basename(cmd[0]).startswith("python") and cmd[1].endswith(".py"):
+        script = cmd[1] if os.path.isabs(cmd[1]) else os.path.join(cwd, cmd[1])
+        if not os.path.isfile(script):
+            return False, 0.0, "MISSING", f"清单脚本不存在：{script}"
     env = os.environ.copy()
     env.setdefault("TERM", "xterm-256color")
     env.update({k: str(v) for k, v in t.get("env", {}).items()})
     timeout = t.get("timeout", 60)
-    start = time.time()
+    start = time.monotonic()
     try:
         r = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True,
                            text=True, errors="replace", timeout=timeout)
@@ -158,7 +162,9 @@ def run_one(t, python, strict=False):
         code = "TIMEOUT"
     except FileNotFoundError as e:
         return False, 0.0, "SKIP", f"命令或目录不存在：{e.filename}"
-    elapsed = time.time() - start
+    except OSError as e:
+        return False, time.monotonic() - start, "EXEC", f"命令无法执行：{e.strerror or str(e)}"
+    elapsed = time.monotonic() - start
     marker = t.get("marker", "")
     ok = code == 0 and re.search(marker, out) is not None if marker else code == 0
     return ok, elapsed, code, out
@@ -166,15 +172,17 @@ def run_one(t, python, strict=False):
 
 def _to_test_result(t, ok, elapsed, code, out, python, is_selftest, env_profile):
     """把一次 run_one 的结果转成 TestResult（§3.6 的 9 项必填）。"""
-    cmd = " ".join(python if c == "python" else c for c in t["cmd"])
+    raw_cmd = t.get("cmd")
+    argv = raw_cmd if isinstance(raw_cmd, list) else []
+    cmd = " ".join(python if i == 0 and c == "python" else str(c) for i, c in enumerate(argv))
     if is_selftest:
         sample = t.get("binary", t["name"])
         sample_path = os.path.join(HERE, sample)
     else:
         sample = t["name"]
         sample_path = None
-        for c in t["cmd"]:
-            if c.endswith(".py"):
+        for c in argv[:2]:
+            if isinstance(c, str) and c.endswith(".py"):
                 sample_path = c if os.path.isabs(c) else os.path.join(t["cwd"], c)
                 break
     try:

@@ -92,6 +92,26 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual(regress.selftest_summary(rows, as_json), 0)
                 self.assertEqual(regress.selftest_summary([{**rows[0], 'expect':'pass'}], as_json, strict=True), 0)
 
+    def test_python_literal_and_py_output_argument_are_preserved(self):
+        case = self.case('import sys;print("MARKER", *sys.argv[1:])')
+        case['cmd'] += ['python', 'not-yet-created.py']
+        ok, _, code, output = regress.run_one(case, sys.executable)
+        self.assertTrue(ok);self.assertEqual(code,0)
+        self.assertIn('MARKER python not-yet-created.py',output)
+
+    def test_execution_error_is_recorded_and_later_tests_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            program = Path(tmp)/'not-executable';program.write_text('fixture');program.chmod(0o600)
+            case = self.case('');case['cmd']=[str(program)]
+            result=self.run_manifest([case,self.case('print("MARKER")')])
+            rows=json.loads(result.stdout)
+            self.assertEqual(result.returncode,1)
+            self.assertEqual(rows[0]['code'],'EXEC');self.assertTrue(rows[1]['ok'])
+
+    def test_missing_script_still_fails(self):
+        case=self.case('');case['cmd']=['python','missing-fixture.py']
+        self.assertEqual(regress.run_one(case,sys.executable)[2],'MISSING')
+
 
 if __name__ == '__main__':
     unittest.main()
