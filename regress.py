@@ -11,6 +11,7 @@
 """
 import argparse
 import json
+import math
 import os
 import re
 import subprocess
@@ -36,9 +37,15 @@ SELFTEST_TIMEOUT = 300
 def load(path):
     try:
         with open(path, encoding="utf-8") as f:
-            return json.load(f)["tests"]
-    except FileNotFoundError:
-        print(f"清单文件不存在：{path}", file=sys.stderr)
+            data = json.load(f)
+        if not isinstance(data, dict) or not isinstance(data.get("tests"), list):
+            raise ValueError("顶层必须包含 tests 列表")
+        for index, entry in enumerate(data["tests"], 1):
+            if not isinstance(entry, dict) or not isinstance(entry.get("name"), str) or not entry["name"].strip():
+                raise ValueError(f"第 {index} 项必须是对象，并包含非空 name")
+        return data["tests"]
+    except (OSError, ValueError) as error:
+        print(f"无法读取清单 {path}：{error}", file=sys.stderr)
         sys.exit(2)
 
 
@@ -50,14 +57,9 @@ def load_selftest(path):
     命令固定：python autoexp.py <binary> --mode <mode> <args...> --run，
     在仓库根目录跑，成功判据是 autoexp 自己的“本地 PASS”。
     """
-    try:
-        with open(path, encoding="utf-8") as f:
-            data = json.load(f)
-    except FileNotFoundError:
-        print(f"自测清单不存在：{path}", file=sys.stderr)
-        sys.exit(2)
+    entries = load(path)
     tests = []
-    for e in data.get("tests", []):
+    for e in entries:
         name = e.get("name", "")
         binary = e.get("binary", "")
         mode = e.get("mode", "")
@@ -66,8 +68,12 @@ def load_selftest(path):
             print(f"自测清单条目 {name!r} 的 expect 只能是 pass/todo：{expect!r}",
                   file=sys.stderr)
             sys.exit(2)
-        if not binary or not mode:
+        if not isinstance(binary, str) or not binary or "\0" in binary or not isinstance(mode, str) or not mode:
             print(f"自测清单条目 {name!r} 缺 binary 或 mode", file=sys.stderr)
+            sys.exit(2)
+        args = e.get("args", [])
+        if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
+            print(f"自测清单条目 {name!r} 的 args 必须是字符串列表", file=sys.stderr)
             sys.exit(2)
         full = os.path.join(HERE, binary)
         if not os.path.isfile(full):
@@ -78,7 +84,7 @@ def load_selftest(path):
             "binary": binary,
             "cwd": HERE,
             "cmd": ["python", "autoexp.py", binary, "--mode", mode,
-                    *e.get("args", []), "--run"],
+                    *args, "--run"],
             "marker": SELFTEST_MARKER,
             "timeout": e.get("timeout", SELFTEST_TIMEOUT),
             "expect": expect,
@@ -123,19 +129,28 @@ def selftest_summary(results, as_json, strict=False):
 
 def run_one(t, python, strict=False):
     marker = t.get("marker", "")
+    if not isinstance(marker, str):
+        return False, 0.0, "CONFIG", "marker 必须是字符串"
     try:
         pattern = re.compile(marker)
-    except (re.error, TypeError):
+    except re.error:
         return False, 0.0, "CONFIG", "marker 必须是有效的正则表达式"
     if strict and (not marker or pattern.search("") is not None):
         return False, 0.0, "CONFIG", "严格模式要求非空且不能匹配空文本的 marker"
-    name = t["name"]
-    cwd = t["cwd"]
+    cwd = t.get("cwd")
+    if not isinstance(cwd, str) or not cwd or "\0" in cwd:
+        return False, 0.0, "CONFIG", "cwd 必须是有效的目录字符串"
+    raw_cmd = t.get("cmd")
+    if not isinstance(raw_cmd, list) or not raw_cmd or not all(isinstance(arg, str) and "\0" not in arg for arg in raw_cmd) or not raw_cmd[0]:
+        return False, 0.0, "CONFIG", "cmd 必须是非空字符串列表，且不能含空字节"
+    timeout = t.get("timeout", 60)
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
+        return False, 0.0, "CONFIG", "timeout 必须是大于零的有限秒数"
+    overrides = t.get("env", {})
+    if not isinstance(overrides, dict) or any(not isinstance(k, str) or not k or "=" in k or "\0" in k or "\0" in str(v) for k, v in overrides.items()):
+        return False, 0.0, "CONFIG", "env 必须是合法的环境变量映射"
     if not os.path.isdir(cwd):
         return False, 0.0, "SKIP", f"cwd 不存在：{cwd}（清单里的题库不在本仓库，需改成本地路径）"
-    raw_cmd = t["cmd"]
-    if not isinstance(raw_cmd, list) or not raw_cmd or not all(isinstance(arg, str) for arg in raw_cmd):
-        return False, 0.0, "CONFIG", "cmd 必须是非空字符串列表"
     cmd = list(raw_cmd)
     if cmd[0] == "python":
         cmd[0] = python
@@ -147,8 +162,7 @@ def run_one(t, python, strict=False):
             return False, 0.0, "MISSING", f"清单脚本不存在：{script}"
     env = os.environ.copy()
     env.setdefault("TERM", "xterm-256color")
-    env.update({k: str(v) for k, v in t.get("env", {}).items()})
-    timeout = t.get("timeout", 60)
+    env.update({k: str(v) for k, v in overrides.items()})
     start = time.monotonic()
     try:
         r = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True,
@@ -182,8 +196,8 @@ def _to_test_result(t, ok, elapsed, code, out, python, is_selftest, env_profile)
         sample = t["name"]
         sample_path = None
         for c in argv[:2]:
-            if isinstance(c, str) and c.endswith(".py"):
-                sample_path = c if os.path.isabs(c) else os.path.join(t["cwd"], c)
+            if isinstance(c, str) and c.endswith(".py") and isinstance(t.get("cwd"), str):
+                sample_path = c if os.path.isabs(c) else os.path.join(t.get("cwd") or "", c)
                 break
     try:
         sample_sha = _sha256_file(sample_path) if sample_path else None
@@ -257,7 +271,7 @@ def main():
         return 5 if a.strict else 1
     if a.list:
         if a.json:
-            print(json.dumps([{"name": t["name"], "cwd": t["cwd"],
+            print(json.dumps([{"name": t["name"], "cwd": t.get("cwd"),
                                "timeout": t.get("timeout", 60)} for t in tests],
                              ensure_ascii=False, indent=2))
         else:
@@ -266,7 +280,7 @@ def main():
                     print(f"{t['name']:28s} mode={t['mode']:12s} "
                           f"expect={t['expect']}  timeout={t.get('timeout', 60)}")
                 else:
-                    print(f"{t['name']:28s} cwd={t['cwd']}  timeout={t.get('timeout', 60)}")
+                    print(f"{t['name']:28s} cwd={t.get('cwd')}  timeout={t.get('timeout', 60)}")
         return 0
 
     python = os.environ.get("PYTHON", sys.executable)

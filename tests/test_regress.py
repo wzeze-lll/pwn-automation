@@ -112,6 +112,28 @@ class RunnerTests(unittest.TestCase):
         case=self.case('');case['cmd']=['python','missing-fixture.py']
         self.assertEqual(regress.run_one(case,sys.executable)[2],'MISSING')
 
+    def test_invalid_entry_settings_are_failures_and_batch_continues(self):
+        for key, value in [('timeout', 'oops'), ('timeout', 0), ('timeout', -1),
+                           ('timeout', float('nan')), ('timeout', float('inf')), ('timeout', True),
+                           ('env', []), ('env', {'BAD=KEY': 'value'}), ('env', {'KEY': 'a\0b'}),
+                           ('cwd', None), ('cmd', []), ('cmd', ['python', 'a\0b'])]:
+            with self.subTest(key=key, value=value):
+                case = self.case('print("MARKER")'); case[key] = value
+                result = self.run_manifest([case, self.case('print("MARKER")')])
+                rows = json.loads(result.stdout)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(rows[0]['code'], 'CONFIG')
+                self.assertTrue(rows[1]['ok'])
+                self.assertNotIn('Traceback', result.stderr)
+
+    def test_invalid_manifest_returns_configuration_exit_without_traceback(self):
+        for data in ['{', '[]', '{"tests": {}}', '{"tests": [null]}', '{"tests": [{}]}']:
+            with self.subTest(data=data), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp)/'bad.json'; path.write_text(data)
+                result = subprocess.run([sys.executable, str(ROOT/'regress.py'), '--manifest', str(path), '--no-report'], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertNotIn('Traceback', result.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()
