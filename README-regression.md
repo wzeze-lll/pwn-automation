@@ -113,3 +113,16 @@ python3 regress.py --manifest your-tests.json --strict --json > results.json
 清单格式损坏或条目缺少名称时，以退出码 2 报告配置错误。单项命令、目录、环境变量或超时配置不合法时记为 CONFIG，继续后续条目并保留 JSON 报告；超时必须是大于零的有限秒数。
 
 同一目标在同一秒启动多次时，每次运行都独立保存报告目录；目录冲突会自动附加随机后缀，不再覆盖之前的日志和结果。
+
+## JUnit XML：把结果接入自动检查
+
+借鉴 [pytest 的 JUnit XML 报告](https://docs.pytest.org/en/stable/how-to/output.html#creating-junitxml-format-files)，现在支持：
+
+```sh
+python3 regress.py --strict --junit reports/regression.xml
+python3 regress.py --json --junit reports/regression.xml --no-report
+```
+
+`--junit` 与 JSON 输出、现有结构化运行记录独立。通过、断言失败、配置/执行错误、环境跳过分别输出相应记录；自测 `expect=todo` 统一标记为 skipped，不能当作验收通过。没有匹配条目时仍输出零条目的报告，退出码沿用现有规则。XML 输出处理特殊字符和非法控制字符，通过临时文件替换写入；写入失败返回退出码 2，不覆盖已有报告。报告包含程序输出，请按运行日志管理它。
+
+这是标准报告格式支持，未替你连接第三方 CI 服务，也没有运行新的远端利用测试。

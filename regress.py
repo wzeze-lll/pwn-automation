@@ -17,6 +17,7 @@ import re
 import subprocess
 import sys
 import time
+from pwnkit.junit import write_junit
 
 try:
     # 结构化运行记录只写一份，见 pwnkit/report.py（§3.6）
@@ -247,6 +248,7 @@ def main():
     ap.add_argument("--only", action="append", default=[])
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--junit", metavar="PATH", help="写入供 CI 读取的 JUnit XML 报告")
     ap.add_argument("--strict", action="store_true",
                     help="CI 严格验收：要求有效 marker、禁止跳过回归，自测必须有 pass 断言")
     ap.add_argument("--tail", type=int, default=8)
@@ -265,6 +267,11 @@ def main():
     if a.only:
         tests = [t for t in tests if any(s in t["name"] for s in a.only)]
     if not tests:
+        if a.junit:
+            try: write_junit(a.junit, [])
+            except OSError as error:
+                print(f"JUnit 报告写入失败：{error}", file=sys.stderr)
+                return 2
         print("没有匹配的测试", file=sys.stderr)
         if a.json:
             print("[]")
@@ -286,6 +293,7 @@ def main():
     python = os.environ.get("PYTHON", sys.executable)
     progress = sys.stderr if a.json else sys.stdout
     results = []
+    junit_results = []
     # 结构化运行记录（pwnkit.report；只新增 JSON 产物，不改终端输出）
     run = None
     env_profile = None
@@ -309,6 +317,7 @@ def main():
             entry["expect"] = t["expect"]
             entry["mode"] = t["mode"]
         results.append(entry)
+        if a.junit: junit_results.append({**entry, "elapsed": elapsed, "output": out})
         if run is not None:
             run.record(_to_test_result(t, ok, elapsed, code, out, python,
                                        a.selftest, env_profile))
@@ -339,6 +348,13 @@ def main():
             print(f"[+] 结构化报告: {run_dir}", file=progress)
         except Exception as e:
             print(f"[!] 结构化报告写失败（{e}）", file=sys.stderr)
+    if a.junit:
+        try:
+            write_junit(a.junit, junit_results, "pwn-selftest" if a.selftest else "pwn-regression")
+            print(f"[+] JUnit 报告: {a.junit}", file=progress)
+        except OSError as error:
+            print(f"JUnit 报告写入失败：{error}", file=sys.stderr)
+            return 2
     return code
 
 
