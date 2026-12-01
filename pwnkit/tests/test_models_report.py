@@ -120,6 +120,24 @@ class TestReportRun(unittest.TestCase):
             self.assertEqual(_norm(os.path.join(d1, "result.json")),
                              _norm(os.path.join(d2, "result.json")))
 
+    def test_same_second_runs_keep_both_reports(self):
+        with tempfile.TemporaryDirectory() as td:
+            first = report.start_run("same", {"sequence": 1}, td, timestamp="20261202_120000")
+            first.log("first log"); report.finish(first)
+            second = report.start_run("same", {"sequence": 2}, td, timestamp="20261202_120000")
+            second.log("second log"); report.finish(second)
+            self.assertNotEqual(first.run_dir, second.run_dir)
+            for run, expected in [(first, "first log"), (second, "second log")]:
+                with open(os.path.join(run.run_dir, "log.txt")) as f:
+                    self.assertEqual(f.read().strip(), expected)
+
+    def test_concurrent_runs_reserve_distinct_directories(self):
+        from concurrent.futures import ThreadPoolExecutor
+        with tempfile.TemporaryDirectory() as td:
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                runs = list(pool.map(lambda _: report.start_run("same", {}, td, timestamp="20261202_120000"), range(16)))
+            self.assertEqual(len({run.run_dir for run in runs}), 16)
+
     def test_atomic_write_json_is_sorted(self):
         with tempfile.TemporaryDirectory() as td:
             p = os.path.join(td, "x.json")

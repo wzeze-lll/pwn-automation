@@ -173,7 +173,12 @@ def start_run(target: str, config: dict, reports_dir: str = None,
     reports_dir = reports_dir or REPORTS_DIRNAME
     ts = timestamp or datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     run_dir = os.path.join(reports_dir, f"{RUN_DIR_PREFIX}{_safe_target(target)}_{ts}")
-    os.makedirs(run_dir, exist_ok=True)
+    os.makedirs(reports_dir, exist_ok=True)
+    try:
+        os.mkdir(run_dir)
+    except FileExistsError:
+        # Reserve another directory atomically, including concurrent runs.
+        run_dir = tempfile.mkdtemp(prefix=os.path.basename(run_dir) + "_", dir=reports_dir)
     run = RunRecord(run_dir, target, config)
     run.config.setdefault("target", target)
     run.config.setdefault("started_at", run.started_at)
